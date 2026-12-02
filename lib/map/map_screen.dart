@@ -97,6 +97,9 @@ class _ProjectMapState extends ConsumerState<_ProjectMap> {
     _fit();
     if (built.notes.isNotEmpty && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        // Snackbars with an action persist by default; this one must not cover the map controls.
+        persist: false,
+        duration: const Duration(seconds: 6),
         content: Text('${built.notes.length} styling note(s)'),
         action: SnackBarAction(label: 'Show', onPressed: () => _showNotes()),
       ));

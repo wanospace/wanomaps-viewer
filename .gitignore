@@ -16,3 +16,5 @@ android/key.properties
 !test/fixtures/**/*.wmp
 local_test_data/
 build_log.txt
+dist/
+build_release_log.txt
