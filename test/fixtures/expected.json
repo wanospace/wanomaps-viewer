@@ -1,0 +1,102 @@
+{
+ "vectors.wmp": {
+  "project_name": "Fixture Vectors",
+  "format_version": "0.1.0",
+  "layers": [
+   {
+    "uid": "58a67401-6505-43a6-add3-f29c04a02ac4",
+    "name": "Codes",
+    "kind": "table",
+    "geometry_type": null,
+    "feature_count": 2,
+    "visible": true,
+    "first_row": {
+     "fid": 1,
+     "code": "OP",
+     "label": "Operasi Produksi",
+     "wmp_fid": 1
+    }
+   },
+   {
+    "uid": "17edabc6-86c9-49f2-a82f-c983e29291be",
+    "name": "Wells",
+    "kind": "vector",
+    "geometry_type": "point",
+    "feature_count": 4,
+    "visible": true,
+    "first_row": {
+     "fid": 1,
+     "well_id": "W-1",
+     "depth_m": 30.0,
+     "status": "aktif",
+     "wmp_fid": 1
+    }
+   },
+   {
+    "uid": "b50f9728-5d2a-476d-9692-7fe4a8cd24b4",
+    "name": "Roads",
+    "kind": "vector",
+    "geometry_type": "line",
+    "feature_count": 2,
+    "visible": true,
+    "first_row": {
+     "fid": 1,
+     "name": "Jalan Utama",
+     "lanes": 2,
+     "wmp_fid": 1
+    }
+   },
+   {
+    "uid": "d3d47b01-2aea-40ee-9386-4672cadf3d8a",
+    "name": "Izin Tambang",
+    "kind": "vector",
+    "geometry_type": "polygon",
+    "feature_count": 3,
+    "visible": true,
+    "first_row": {
+     "fid": 1,
+     "permit_no": "IUP-0001",
+     "company": "PT Satu",
+     "type": "OP",
+     "area_ha": 120.5,
+     "issued": null,
+     "internal": 7,
+     "wmp_fid": 1
+    }
+   }
+  ],
+  "documents": 1,
+  "tilesets": 0,
+  "renderers": {
+   "Wells": "rule_based",
+   "Roads": "graduated",
+   "Izin Tambang": "categorized"
+  },
+  "labels": [
+   "label-d3d47b01-2aea-40ee-9386-4672cadf3d8a"
+  ],
+  "legend_title": "Peta Fixture"
+ },
+ "raster.wmp": {
+  "project_name": "Fixture Raster",
+  "format_version": "0.1.0",
+  "layers": [
+   {
+    "uid": "220fe43c-807e-47fb-89bf-d5c553dce4f0",
+    "name": "DEM tiles",
+    "kind": "raster_tiles",
+    "geometry_type": null,
+    "feature_count": null,
+    "visible": true
+   }
+  ],
+  "documents": 0,
+  "tilesets": 1,
+  "renderers": {},
+  "labels": [],
+  "legend_title": "Fixture Raster"
+ },
+ "corrupt_truncated.wmp": {
+  "valid": false
+ }
+}

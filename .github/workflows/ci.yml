@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    name: Analyze, test, build debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install SQLite (host tests read GeoPackage / MBTiles fixtures)
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - name: Flutter version
+        run: |
+          flutter --version
+          echo "::notice title=Flutter::$(flutter --version | head -1)"
+      - name: Dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Tests (WMP reader + import against Builder fixtures)
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter test 2>&1 | tee test.log || {
+            echo "::error title=Tests failed::$(grep -E 'Some tests failed|\[E\]' test.log | head -10 | tr '\n' ' ')"; exit 1; }
+          echo "::notice title=Tests::$(grep -E 'All tests passed|tests passed' test.log | tail -1)"
+      - name: Build debug APK
+        run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wanomaps-viewer-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
