@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"  # maplibre_gl 0.28 compiles with Java 21
       - name: Install SQLite (host tests read GeoPackage / MBTiles fixtures)
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - name: Flutter version

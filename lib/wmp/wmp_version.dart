@@ -24,7 +24,7 @@ List<int>? _parse(String v) {
 
 /// Spec §1.4: relative POSIX path, no `..`, no drive letters, no backslashes (zip-slip guard).
 bool isSafeEntryPath(Object? path) {
-  if (path is! String || path.isEmpty || path.startsWith('/') || path.contains('\') || path.contains(':')) {
+  if (path is! String || path.isEmpty || path.startsWith('/') || path.contains(r'\') || path.contains(':')) {
     return false;
   }
   return path.split('/').every((p) => p.isNotEmpty && p != '.' && p != '..');

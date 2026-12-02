@@ -1,6 +1,6 @@
 /// Import a `.wmp` into the on-device project library. Pure Dart (runs in a background isolate).
 ///
-/// Layout per project: `<library>/<project_uid>/`
+/// Layout per project: `library/project_uid/`
 ///   project.json            library summary + import report
 ///   manifest.json, styles.json
 ///   data/vectors.gpkg       extracted, checksum-verified (attributes, identify, search)
@@ -201,7 +201,7 @@ int _mbtilesCount(String path) {
   try {
     return db.select('SELECT COUNT(*) AS n FROM tiles').first['n'] as int;
   } finally {
-    db.dispose();
+    db.close();
   }
 }
 

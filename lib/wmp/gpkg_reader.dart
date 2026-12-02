@@ -31,9 +31,19 @@ class GpkgReader {
 
   final Database _db;
 
+  /// Statements of iterators that were abandoned before the end (e.g. `.first`); a lazy
+  /// generator's `finally` never runs then, so they are closed here.
+  final Set<PreparedStatement> _open = {};
+
   static String _q(String identifier) => '"${identifier.replaceAll('"', '""')}"';
 
-  void close() => _db.dispose();
+  void close() {
+    for (final s in _open) {
+      s.close();
+    }
+    _open.clear();
+    _db.close();
+  }
 
   List<String> columns(String table) => [for (final r in _db.select('PRAGMA table_info(${_q(table)})')) r['name'] as String];
 
@@ -84,12 +94,14 @@ class GpkgReader {
 
   Iterable<FeatureRecord> all(WmpLayer layer, {bool geometry = true}) sync* {
     final stmt = _db.prepare('SELECT ${_selectList(layer, geometry: geometry)} FROM ${_q(layer.table!)} ORDER BY wmp_fid');
+    _open.add(stmt);
     try {
-      for (final row in stmt.selectCursor()) {
-        yield _record(row, layer, geometry: geometry);
+      final cursor = stmt.selectCursor();
+      while (cursor.moveNext()) {
+        yield _record(cursor.current, layer, geometry: geometry);
       }
     } finally {
-      stmt.dispose();
+      if (_open.remove(stmt)) stmt.close();
     }
   }
 

@@ -78,5 +78,5 @@ docs/
 
 ## 6. Toolchain required (not installed yet)
 
-Flutter SDK (stable), JDK 17, Android SDK (platform-tools, build-tools, platform 35/36, cmdline-tools),
+Flutter SDK (stable), JDK 21 (maplibre_gl 0.28 needs it), Android SDK + NDK 28.2 (platform-tools, build-tools, platform 35/36, cmdline-tools),
 an Android device with USB debugging **or** an emulator (15.7 GB RAM is sufficient).

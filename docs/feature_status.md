@@ -1,21 +1,32 @@
 # Feature status
 
-Legend: **Not started** · **In progress** · **Implemented** (code exists) · **Tested** (automated tests pass) · **Verified** (checked on a real device with real data)
+Legend: **Not started** · **In progress** · **Implemented** (code exists, compiles) · **Tested** (automated tests pass) · **Verified** (checked on a real device with real data)
 
-| Module | Feature | Status |
-|---|---|---|
-| M0 Audit | WMP compatibility audit | Implemented (`docs/wmp_compatibility_audit.md`) |
-| M0 Audit | Architecture & plan | Implemented (`docs/architecture.md`) |
-| M0 Audit | Builder-generated fixtures | Not started |
-| Toolchain | Flutter / JDK / Android SDK | Not started (awaiting approval to install) |
-| Projects | Library, import, project info | Not started |
-| WMP reader | Archive, manifest, validation, GeoPackage, styles, documents | Not started |
-| Map | Workspace, basemaps, controls | Not started |
-| Layers | Layer panel, legend, ordering, visibility | Not started |
-| Attributes | Feature popup, documents | Not started |
-| GPS / Tracking | Location, tracks, background | Not started |
-| Annotations / Measurement | Mark, draw, measure | Not started |
-| PDF | Document & georeferenced PDF | Not started |
-| Offline | Offline basemaps / packages | Not started |
-| Search / Routing | Geocoding, project search, routing | Not started |
-| Export | GPX / KML / KMZ / GeoJSON | Not started |
+Last update: 2026-12-03 — Flutter 3.50.1 / Dart 3.14, Android SDK 36.
+
+| Module | Feature | Status | Evidence / notes |
+|---|---|---|---|
+| M0 Audit | WMP compatibility audit | Implemented | `docs/wmp_compatibility_audit.md` |
+| M0 Audit | Architecture & plan | Implemented | `docs/architecture.md` |
+| M0 Audit | Builder-generated fixtures | Tested | `tool/make_fixtures.py` → `test/fixtures/` (vectors, raster, corrupt) + `expected.json` from the Builder's reference reader |
+| Toolchain | Flutter / JDK 17 / Android SDK 36 | Implemented | portable installs in `C:\src`, `tool/setup_toolchain.ps1`; `flutter doctor` Android ✓, licences accepted |
+| WMP reader | Archive open, `mimetype` header check, zip-slip guard, sizes, SHA-256 on extract | Tested | `lib/wmp/wmp_archive.dart`, unit + integration tests |
+| WMP reader | Manifest model + validation (version gate, refs, tree, docs, tilesets) | Tested | `lib/wmp/wmp_manifest.dart` |
+| WMP reader | GeoPackage geometry decoder (GPKG header, WKB, Z/M, empty flag) | Tested | `lib/wmp/gpkg_geometry.dart` |
+| WMP reader | GeoPackage reader (attributes, by fid/key, search, GeoJSON display copies) | Tested | `lib/wmp/gpkg_reader.dart`; statement-leak bug found by tests and fixed |
+| WMP reader | Simplification of very large geometries (display only) | Tested | real package: SK_Kawasan 1 546 621 → 360 977 vertices |
+| WMP reader | Style translation WMP → MapLibre (single, categorized, graduated, rule-based, labels, dashes, opacity, zoom limits) | Tested | `lib/wmp/style_translator.dart` |
+| Projects | Import pipeline with per-component report (background isolate) | Tested | **owner's real `Builder.wmp`: 7/7 layers loaded in 5 s, 0 errors** (local test, data not committed) |
+| Projects | Library: list, info, remove, last opened, thumbnail | Implemented | `lib/projects/` |
+| Projects | Open .wmp from the system file picker | Implemented | `file_picker` |
+| Projects | Open .wmp from other apps (Android intent filter) | Not started | |
+| Map | MapLibre workspace, project style, fit to project, zoom, compass, centre coordinates | Implemented | `lib/map/map_screen.dart` — not yet run on a device |
+| Map | Basemaps: OpenStreetMap (online), none (offline) | Implemented | satellite needs an authorised provider + key (not added) |
+| Map | Offline raster tilesets (`mbtiles://`) | Implemented | relies on MapLibre Native MBTiles support — verify on device |
+| Layers | Layer panel: groups, visibility, legend swatches incl. categories | Implemented | `lib/map/layer_panel.dart` |
+| Attributes | Feature sheet: roles, aliases, field order, hidden fields, linked documents (open with system viewer) | Implemented | `lib/map/feature_sheet.dart` |
+| GPS / Tracking | Location, tracks, background | Not started | Tracking tab states this explicitly |
+| Annotations / Measurement | Mark, draw, measure | Not started | |
+| PDF | In-app document & georeferenced PDF reader | Not started | documents currently open in the system viewer |
+| Search / Routing | Geocoding, project search UI, routing | Not started | `GpkgReader.search` exists (no UI yet) |
+| Export | GPX / KML / KMZ / GeoJSON | Not started | |

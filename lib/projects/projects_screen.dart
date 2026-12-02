@@ -137,14 +137,14 @@ class _ProjectCard extends ConsumerWidget {
 }
 
 void openProject(WidgetRef ref, ProjectSummary s) {
-  ref.read(libraryProvider).valueOrNull?.touch(s);
+  ref.read(libraryProvider).value?.touch(s);
   ref.read(openProjectProvider.notifier).state = s;
   ref.read(currentTabProvider.notifier).state = 0; // Maps
 }
 
 Future<void> importFromDevice(BuildContext context, WidgetRef ref) async {
-  final picked = await FilePicker.platform.pickFiles(type: FileType.any);
-  final path = picked?.files.single.path;
+  final picked = await FilePicker.pickFiles(type: FileType.any);
+  final path = picked.isEmpty ? null : picked.single.path;
   if (path == null || !context.mounted) return;
   if (!path.toLowerCase().endsWith('.wmp')) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please choose a WanoMaps project file (.wmp).')));
