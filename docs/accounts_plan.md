@@ -1,5 +1,9 @@
 # Accounts and membership (decided 2026-12-03, built in 0.9.0)
 
+> **Switched off since 0.11.0 (2026-12-04)** at the owner's request while the whole app is tested:
+> `kAccountsEnabled = false` in `lib/account/account.dart` hides the sign-in menu and opens every feature.
+> Google sign-in waits until a Wanospace Gmail/Google account exists. Set the flag to true to bring membership back.
+
 Owner decisions: login is **optional**. It is about being a **member or not**, not paid vs free:
 signing up is free and easy (Google or email). Without an account at most **2 PDF + WMP files**;
 everything else stays free.

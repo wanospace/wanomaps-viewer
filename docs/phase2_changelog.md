@@ -1,5 +1,33 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.11.0 — Monthly rainfall (CHIRPS), print to georeferenced PDF, compass heading-up, membership switched off for testing
+- **Print map (PDF)** (`lib/print/`, printer button on the map): the area on screen as an A4 or A3 sheet, landscape
+  or portrait, laid out like a classic GIS print template (title and subtitle on top; map frame with a degree grid;
+  north arrow, legend and a "Map information" box; scale bar, print note and credits at the bottom). Content is
+  generic and filled in automatically: centre, extent, scale (1:n, true along the centre line), coordinate system,
+  date and time of issue, app version, legend of what is actually on the map (basemap, imported layers, markers /
+  lines / areas, GPS tracks, fire detections with "not confirmed fires", rain, CHIRPS month, land cover year), and
+  credits of the layers drawn. The PDF carries an ISO 32000 geospatial viewport (EPSG:3857), so QGIS/GDAL, Avenza
+  and Acrobat place it; checked with GDAL against the phone's on-screen centre coordinate (exact). How it works:
+  MapLibre's snapshotter draws only the style document, so the app writes the current state into a copy of the style
+  (user data inline, overlays as sources, runtime icons as dots), swaps it in for the snapshot and swaps the normal
+  style back (the camera, layers and switches are restored). The map is printed north-up.
+- **429 / 5xx from data providers** are shown as "provider busy / temporary problem, try later" (and the offline copy
+  is used when there is one) instead of "no month published".
+- **Name**: the app is called "WanoMaps" everywhere (no "Viewer").
+- **Rainfall per month (CHIRPS v3)** (`lib/intel/connectors/chirps.dart`, `lib/intel/tiff_lite.dart`): monthly rain
+  from the Climate Hazards Center (UCSB), satellite + rain gauges, 0.05° (~5.5 km), land only. Two views: total mm,
+  or percent of the long-term mean (CHPclim v2) — drier/wetter than usual. Month picker (newest published or the
+  last 24 months). The app reads only the needed part of the global Cloud Optimized GeoTIFF by HTTP range requests
+  (Kalimantan = one 512 px tile, a few hundred KB; the long-term mean ~2 MB per calendar month, first time only),
+  decodes LZW float32 on the phone and colours it; sea and lakes stay transparent (no data, not zero). Tap the map
+  to read mm, the normal and percent of normal at a point. "Whole region" reads Indonesia.
+- **Compass button**: first tap north up (as before); tap again while north is up and the map turns with the phone
+  (compass; GPS course when moving fast); tap once more for north up. A phone without a compass says so.
+- **Membership switched off** (`kAccountsEnabled = false` in `lib/account/account.dart`) at the owner's request while
+  the app is tested: no sign-in menu, no file limit, fire detections and topographic map open to everyone. The
+  account code and the Supabase tables stay; set the flag to true to bring it back.
+
 ## 0.10.0 — Land cover map, rain from satellites, weather forecast
 - **Land cover 10 m** (`lib/intel/connectors/landcover.dart`): yearly Sentinel-2 land use / land cover maps by
   Impact Observatory, Microsoft and Esri, 2017–2025, from Esri's public image service (no key). Classes water,

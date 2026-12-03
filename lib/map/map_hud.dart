@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../app/i18n.dart';
 import '../geo/geodesy.dart';
 
 /// Live camera state, updated on every camera move without rebuilding the map widget.
@@ -10,18 +11,26 @@ class CameraState {
   final double lat, lon, zoom, bearing;
 }
 
-/// Compass: the needle shows north; tap resets the map to north-up (and flat).
+/// Compass: the needle shows north.
+/// First tap: north up. Tap again while north is up: the map turns with the phone (heading up).
+/// Tap once more: back to north up.
 class CompassButton extends StatelessWidget {
-  const CompassButton({super.key, required this.camera, required this.onReset});
+  const CompassButton({super.key, required this.camera, required this.onPressed, this.headingUp = false});
   final ValueNotifier<CameraState> camera;
-  final VoidCallback onReset;
+  final VoidCallback onPressed;
+  final bool headingUp;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<CameraState>(
         valueListenable: camera,
         builder: (_, c, __) => MapRoundButton(
-          tooltip: c.bearing.abs() < 0.5 ? 'North up' : 'Reset to north (${c.bearing.round()}°)',
-          onPressed: onReset,
+          active: headingUp,
+          tooltip: headingUp
+              ? tr('Map turns with the phone (tap for north up)')
+              : c.bearing.abs() < 0.5
+                  ? tr('North up (tap to turn the map with the phone)')
+                  : trf('Reset to north ({deg}°)', {'deg': c.bearing.round()}),
+          onPressed: onPressed,
           child: Transform.rotate(
             angle: -c.bearing * math.pi / 180,
             child: CustomPaint(size: const Size(26, 26), painter: _NeedlePainter(Theme.of(context).colorScheme.onSurface)),

@@ -11,12 +11,13 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
 import 'dataset.dart';
 
-const kIntelUserAgent = 'WanoMaps-Viewer/0.10 (mobile GIS viewer; Flutter)';
+const kIntelUserAgent = 'WanoMaps/0.11 (mobile GIS app; Flutter)';
 
 class CachedBody {
   const CachedBody(this.text, this.fetchedAt, {required this.fromCache, this.stale = false});
@@ -52,7 +53,7 @@ class HttpCache {
       tmp.renameSync(f.path);
       _trim();
       return CachedBody(text, DateTime.now(), fromCache: false);
-    } on ConnectorException catch (e) {
+    } on ConnectorException {
       if (cached != null) {
         return CachedBody(cached.readAsStringSync(), cached.lastModifiedSync(), fromCache: true, stale: true);
       }
@@ -67,6 +68,10 @@ class HttpCache {
       if (res.statusCode == 404) {
         await res.drain<void>();
         throw ConnectorException('Not published by the provider (HTTP 404).');
+      }
+      if (res.statusCode == 429 || res.statusCode >= 500) {
+        await res.drain<void>();
+        throw ConnectorException(_busy(res.statusCode), offline: true);
       }
       if (res.statusCode >= 400) {
         await res.drain<void>();
@@ -83,6 +88,72 @@ class HttpCache {
       throw ConnectorException('Download interrupted (${e.message}).', offline: true);
     }
   }
+
+  /// Bytes [start]..[end] (inclusive) of [url] by an HTTP range request; cached like [get].
+  /// Use a long [maxAge] for files that never change once published.
+  Future<Uint8List> getRange(String url, int start, int end, {required Duration maxAge, bool force = false}) async {
+    final f = File('$dir/${sha1.convert(utf8.encode('$url#$start-$end'))}.bin');
+    final cached = f.existsSync() ? f : null;
+    if (!force && cached != null && DateTime.now().difference(cached.lastModifiedSync()) < maxAge) {
+      return cached.readAsBytesSync();
+    }
+    try {
+      final bytes = await _downloadRange(url, start, end);
+      Directory(dir).createSync(recursive: true);
+      final tmp = File('${f.path}.part')..writeAsBytesSync(bytes);
+      tmp.renameSync(f.path);
+      _trim();
+      return bytes;
+    } on ConnectorException {
+      if (cached != null) return cached.readAsBytesSync();
+      rethrow;
+    }
+  }
+
+  Future<Uint8List> _downloadRange(String url, int start, int end) async {
+    try {
+      final req = await _client.getUrl(Uri.parse(url));
+      req.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-$end');
+      final res = await req.close().timeout(const Duration(seconds: 60));
+      if (res.statusCode == 404) {
+        await res.drain<void>();
+        throw ConnectorException('Not published by the provider (HTTP 404).');
+      }
+      if (res.statusCode == 429 || res.statusCode >= 500) {
+        await res.drain<void>();
+        throw ConnectorException(_busy(res.statusCode), offline: true);
+      }
+      if (res.statusCode != 206 && res.statusCode != 200) {
+        await res.drain<void>();
+        throw ConnectorException('Provider error (HTTP ${res.statusCode}).');
+      }
+      final b = BytesBuilder(copy: false);
+      await for (final chunk in res.timeout(const Duration(seconds: 60))) {
+        b.add(chunk);
+      }
+      final all = b.takeBytes();
+      // a server that ignores Range sends the whole file: cut out the part asked for
+      if (res.statusCode == 200) {
+        if (all.length <= end) throw ConnectorException('Provider sent a shorter file than expected.');
+        return Uint8List.sublistView(all, start, end + 1);
+      }
+      return all;
+    } on SocketException {
+      throw ConnectorException('No internet connection.', offline: true);
+    } on HandshakeException {
+      throw ConnectorException('Secure connection failed.', offline: true);
+    } on TimeoutException {
+      throw ConnectorException('The provider did not answer in time.', offline: true);
+    } on HttpException catch (e) {
+      throw ConnectorException('Download interrupted (${e.message}).', offline: true);
+    }
+  }
+
+  /// Too many requests or a server fault: temporary, so callers treat it like being offline (keep the
+  /// cached copy, do not conclude that the data does not exist).
+  static String _busy(int code) => code == 429
+      ? 'The provider is busy (too many requests). Try again in a few minutes.'
+      : 'The provider has a temporary problem. Try again later.';
 
   int sizeBytes() {
     final d = Directory(dir);

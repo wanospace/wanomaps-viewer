@@ -21,7 +21,7 @@ String _c(double v) => v.toStringAsFixed(7);
 String toGpx({List<Annotation> annotations = const [], List<(Track, List<TrackPoint>)> tracks = const []}) {
   final b = StringBuffer()
     ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
-    ..writeln('<gpx version="1.1" creator="WanoMaps Viewer" xmlns="http://www.topografix.com/GPX/1/1">');
+    ..writeln('<gpx version="1.1" creator="WanoMaps" xmlns="http://www.topografix.com/GPX/1/1">');
   for (final a in annotations.where((a) => a.geometryType == 'Point')) {
     final p = a.point;
     b.writeln('  <wpt lat="${_c(p[1])}" lon="${_c(p[0])}">');

@@ -38,7 +38,12 @@ const kMemberDatasets = {'firms'};
 const kMemberBasemaps = {'topo'};
 bool isMemberFeature(String id) => kMemberDatasets.contains(id) || kMemberBasemaps.contains(id);
 
-bool get accountsAvailable => _url.isNotEmpty && _key.isNotEmpty;
+/// Membership switch. Off since 2026-12-03 at the owner's request: no sign-in menu and every feature
+/// open (no file limit, no member-only layers) while the whole app is being tested. The account code
+/// stays; set to true to bring membership back.
+const kAccountsEnabled = false;
+
+bool get accountsAvailable => kAccountsEnabled && _url.isNotEmpty && _key.isNotEmpty;
 
 /// Call once before runApp. Without build config the app runs with accounts switched off.
 Future<void> initAccounts() async {
@@ -100,7 +105,8 @@ class AccountState {
   final User? user;
   final bool recovering; // opened from a password-reset link: ask for a new password
 
-  bool get isMember => user != null;
+  /// Without membership in this build everybody gets every feature.
+  bool get isMember => !available || user != null;
   String get email => user?.email ?? '';
   String get displayName {
     final m = user?.userMetadata ?? const {};

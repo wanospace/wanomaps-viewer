@@ -5,6 +5,8 @@
 /// modelled risk. The UI shows the kind next to every value.
 library;
 
+import 'dart:typed_data';
+
 enum DataCategory {
   fire('Fire & Haze'),
   rainfall('Rainfall & Climate'),
@@ -107,6 +109,8 @@ class LayerResult {
     this.bytes = 0,
     this.tiles,
     this.validTime,
+    this.image,
+    this.grid,
   });
 
   final FetchStatus status;
@@ -118,10 +122,54 @@ class LayerResult {
   final int bytes;
   final String? tiles; // raster layers: tile URL template to draw (null = nothing to draw)
   final DateTime? validTime; // raster layers: the time (or year start) the picture shows, UTC
+  final Uint8List? image; // raster layers drawn from one picture (PNG) covering [grid]'s extent
+  final RasterGrid? grid; // values behind [image], for reading the value at a tapped point
 
   int get count => features.length;
 
   static const idle = LayerResult(status: FetchStatus.idle);
+}
+
+/// A north-up grid of values in WGS 84 degrees. NaN = no data.
+class RasterGrid {
+  const RasterGrid({
+    required this.west,
+    required this.north,
+    required this.cell,
+    required this.width,
+    required this.height,
+    required this.values,
+    this.normal,
+  });
+  final double west, north, cell;
+  final int width, height;
+  final Float32List values;
+  final Float32List? normal; // long-term mean for the same period, when known
+
+  double get east => west + width * cell;
+  double get south => north - height * cell;
+
+  int? _index(double lon, double lat) {
+    final c = ((lon - west) / cell).floor(), r = ((north - lat) / cell).floor();
+    if (c < 0 || r < 0 || c >= width || r >= height) return null;
+    return r * width + c;
+  }
+
+  /// Value at a point; null outside the grid or where there is no data.
+  double? valueAt(double lon, double lat) {
+    final i = _index(lon, lat);
+    if (i == null) return null;
+    final v = values[i];
+    return v.isNaN ? null : v;
+  }
+
+  double? normalAt(double lon, double lat) {
+    final i = _index(lon, lat);
+    final n = normal;
+    if (i == null || n == null) return null;
+    final v = n[i];
+    return v.isNaN ? null : v;
+  }
 }
 
 /// Thrown by connectors with a user-facing message.

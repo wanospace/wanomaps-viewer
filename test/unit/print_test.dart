@@ -1,0 +1,146 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
+import 'package:test/test.dart';
+import 'package:wanomaps_viewer/print/print_geometry.dart';
+import 'package:wanomaps_viewer/print/print_pdf.dart';
+import 'package:wanomaps_viewer/print/print_style.dart';
+
+void main() {
+  group('print geometry', () {
+    test('Mercator round trip', () {
+      expect(lonOfX(mercX(117.15)), closeTo(117.15, 1e-9));
+      expect(latOfY(mercY(-0.5)), closeTo(-0.5, 1e-9));
+      expect(mercX(180), closeTo(20037508.34, 0.01));
+    });
+
+    test('MapLibre resolution: 512-pixel world', () {
+      expect(metresPerPixel(0) * 512, closeTo(2 * 20037508.34, 0.1));
+      expect(metresPerPixel(10), closeTo(metresPerPixel(9) / 2, 1e-9));
+    });
+
+    test('A4 is A3 scaled by 1/sqrt2 and every box stays on the page', () {
+      for (final paper in Paper.values) {
+        for (final landscape in [true, false]) {
+          final l = printLayout(paper, landscape: landscape);
+          for (final r in [l.title, l.subtitle, l.map, l.north, l.legend, l.info, l.scaleBar, l.note, l.credits]) {
+            expect(r.x >= 0 && r.y >= 0 && r.right <= l.width + 1e-9 && r.bottom <= l.height + 1e-9, isTrue, reason: '$r on ${l.paperName}');
+          }
+        }
+      }
+      expect(printLayout(Paper.a4, landscape: true).width, closeTo(297, 0.1));
+    });
+
+    test('scale: 1 km across 100 mm at the equator is 1:10.000', () {
+      final e = PrintExtent.around(lon: 117, lat: 0, widthM: 1000, heightM: 700);
+      expect(scaleDenominator(e, 100), closeTo(10000, 1));
+      expect(scaleText(10000), '1:10.000');
+      expect(scaleText(123456), '1:123.000');
+      expect(scaleText(987), '1:987');
+    });
+
+    test('scale bar picks a 1-2-5 length that fits', () {
+      final b = scaleBarFor(10, 70); // 10 m per mm, 70 mm room → 500 m
+      expect(b.metres, 500);
+      expect(b.mm, 50);
+      expect(b.km, isFalse);
+      expect(distanceLabel(2000, km: true), '2 km');
+      expect(distanceLabel(2500, km: true), '2.5 km');
+    });
+
+    test('grid values and labels', () {
+      expect(gridInterval(1.2), 0.25);
+      expect(gridValues(116.9, 117.6, 0.25), [117.0, 117.25, 117.5]);
+      expect(degreeLabel(117.25, lat: false, step: 0.25), '117.25°E');
+      expect(degreeLabel(-0.5, lat: true, step: 0.5), '0.5°S');
+      expect(degreeLabel(110, lat: false, step: 5), '110°E');
+    });
+
+    test('snapshot plan keeps the on-screen width', () {
+      final l = printLayout(Paper.a3, landscape: true);
+      final p = snapshotPlan(frame: l.map, viewWidth: 411, zoom: 12, pixelRatio: 2.625);
+      // same ground width: width * mpp(zoom') == 411 * mpp(12)
+      expect(p.width * metresPerPixel(p.zoom), closeTo(411 * metresPerPixel(12), 1e-6 * 411 * metresPerPixel(12)));
+      expect(p.width / p.height, closeTo(l.map.w / l.map.h, 0.01));
+    });
+
+    test('non-Latin-1 text is made safe for the PDF fonts', () {
+      expect(pdfSafe('09:30–10:00 · 26 °C'), '09:30-10:00 · 26 °C');
+      expect(pdfSafe('a\u4e2db'), 'a?b');
+    });
+  });
+
+  test('builds a georeferenced PDF', () async {
+    final pic = img.Image(width: 300, height: 216);
+    img.fill(pic, color: img.ColorRgb8(200, 220, 200));
+    final e = PrintExtent.around(lon: 117.15, lat: -0.5, widthM: 20000, heightM: 20000 * 243 / 335);
+    for (final landscape in [true, false]) {
+      final l = printLayout(Paper.a3, landscape: landscape);
+      final bytes = await buildPrintPdf(PrintSheet(
+        layout: l,
+        extent: e,
+        mapImage: Uint8List.fromList(img.encodePng(pic)),
+        title: 'Test map',
+        subtitle: 'Centre 0.50°S, 117.15°E – Scale',
+        legendTitle: 'LEGEND',
+        legend: const [
+          LegendEntry('Basemap: OpenStreetMap'),
+          LegendEntry('Markers (3)', symbol: LegendSymbol.point, color: 0xFFE53935),
+          LegendEntry('Tracks (1)', symbol: LegendSymbol.line, color: 0xFFD81B60),
+          LegendEntry('Land cover 2025', symbol: LegendSymbol.classes, classes: [('Water', 0xFF1A5BAB), ('Trees', 0xFF358221)], note: 'Esri / Impact Observatory'),
+          LegendEntry('Rainfall (mm)', symbol: LegendSymbol.classes, classes: [('0', 0xFF8C510A), ('50', 0xFFD8B365), ('100', 0xFFF6E8C3)]),
+        ],
+        infoTitle: 'MAP INFORMATION',
+        info: const ['Coordinate system: WGS 84 / Pseudo-Mercator (EPSG:3857)', 'Issued: 4 December 2026'],
+        northLabel: 'N',
+        note: 'Print at 100%',
+        credits: '© OpenStreetMap contributors',
+      ));
+      final text = String.fromCharCodes(bytes);
+      expect(text, startsWith('%PDF'));
+      expect(text, contains('/Viewport'));
+      expect(text, contains('/GEO'));
+      expect(text, contains('/EPSG 3857'));
+      final out = Platform.environment['WANOMAPS_PRINT_OUT'];
+      if (out != null) File('$out/print_${landscape ? 'landscape' : 'portrait'}.pdf').writeAsBytesSync(bytes);
+    }
+  });
+
+  group('print style', () {
+    final base = <String, Object?>{
+      'version': 8,
+      'sources': {
+        'u-ann': {'type': 'geojson', 'data': {'type': 'FeatureCollection', 'features': []}},
+        'u-fire': {'type': 'geojson', 'data': {'type': 'FeatureCollection', 'features': []}},
+        'u-gps': {'type': 'geojson', 'data': {'type': 'FeatureCollection', 'features': []}},
+      },
+      'layers': [
+        {'id': 'background', 'type': 'background'},
+        {'id': 'u-fire-heat', 'type': 'heatmap', 'source': 'u-fire'},
+        {'id': 'u-ann-line', 'type': 'line', 'source': 'u-ann'},
+        {'id': 'u-ann-point', 'type': 'symbol', 'source': 'u-ann'},
+        {'id': 'u-gps-dot', 'type': 'circle', 'source': 'u-gps'},
+      ],
+    };
+    const fc = {'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'properties': {}, 'geometry': {'type': 'Point', 'coordinates': [117, 0]}}]};
+
+    test('data inline, icons become dots, GPS left out, rasters below the fires', () {
+      final s = printStyle(base, data: {'u-ann': fc}, rasters: const [
+        PrintRaster.tiles('landcover', 'https://x/{z}/{x}/{y}.png', opacity: 0.7),
+        PrintRaster.image('chirps', 'file:///tmp/c.png', [[1, 2], [3, 2], [3, 0], [1, 0]]),
+      ]);
+      final ids = [for (final l in s['layers'] as List) (l as Map)['id']];
+      expect(ids, ['background', 'print-landcover', 'print-chirps', 'u-fire-heat', 'u-ann-line', 'u-ann-dot']);
+      expect(((s['sources'] as Map)['u-ann'] as Map)['data'], fc);
+      expect(((s['sources'] as Map)['print-chirps'] as Map)['type'], 'image');
+      // the original is untouched
+      expect(((base['sources'] as Map)['u-ann'] as Map)['data'], isNot(fc));
+    });
+
+    test('hidden annotations stay hidden on paper', () {
+      final s = printStyle(base, annotationsVisible: false);
+      expect([for (final l in s['layers'] as List) (l as Map)['id']], ['background', 'u-fire-heat']);
+    });
+  });
+}

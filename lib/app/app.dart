@@ -22,7 +22,7 @@ class WanoMapsApp extends ConsumerWidget {
     return MaterialApp(
         // a new key rebuilds every screen in the new language (const widgets would keep the old text)
         key: ValueKey(lang),
-        title: tr('WanoMaps Viewer'),
+        title: 'WanoMaps',
         locale: Locale(lang),
         supportedLocales: const [Locale('en'), Locale('id')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

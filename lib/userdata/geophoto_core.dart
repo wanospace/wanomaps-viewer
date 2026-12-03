@@ -67,7 +67,7 @@ Uint8List encodeGeoJpeg(Uint8List rgba, int width, int height, GeoStamp s, {int 
   String two(int v) => v.toString().padLeft(2, '0');
   final t = s.time;
   final stamp = '${t.year}:${two(t.month)}:${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
-  exif.imageIfd.software = 'WanoMaps Viewer';
+  exif.imageIfd.software = 'WanoMaps';
   exif.imageIfd['DateTime'] = img.IfdValueAscii(stamp);
   if (s.title.isNotEmpty) exif.imageIfd.imageDescription = s.title;
   exif.exifIfd['DateTimeOriginal'] = img.IfdValueAscii(stamp);

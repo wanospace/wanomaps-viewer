@@ -13,7 +13,7 @@ import '../projects/projects_screen.dart' show humanBytes;
 import 'settings.dart';
 import './i18n.dart';
 
-const kAppVersion = '0.10.0';
+const kAppVersion = '0.11.0';
 
 final _storageProvider = FutureProvider.autoDispose<int>((ref) async {
   final docs = await getApplicationDocumentsDirectory();
@@ -98,9 +98,11 @@ class SettingsScreen extends ConsumerWidget {
             icon: Icons.shield_outlined,
             title: tr('Privacy & security'),
             summary: switch (perm) {
-              LocationPermission.always || LocationPermission.whileInUse => 'Location allowed · account optional, no tracking',
-              LocationPermission.denied || LocationPermission.deniedForever => 'Location not allowed · account optional, no tracking',
-              _ => 'Account optional, no tracking',
+              LocationPermission.always || LocationPermission.whileInUse =>
+                accountsAvailable ? 'Location allowed · account optional, no tracking' : 'Location allowed · no tracking',
+              LocationPermission.denied || LocationPermission.deniedForever =>
+                accountsAvailable ? 'Location not allowed · account optional, no tracking' : 'Location not allowed · no tracking',
+              _ => accountsAvailable ? 'Account optional, no tracking' : 'No account, no tracking',
             },
             onTap: () => open(const _PrivacyPage()),
           ),
@@ -127,7 +129,7 @@ class SettingsScreen extends ConsumerWidget {
           _MenuTile(
             icon: Icons.info_outline,
             title: tr('About'),
-            summary: trf('WanoMaps Viewer {v} · credits & licences', {'v': kAppVersion}),
+            summary: trf('WanoMaps {v} · credits & licences', {'v': kAppVersion}),
             onTap: () => open(const _AboutPage()),
           ),
         ]),
@@ -420,13 +422,14 @@ class _PrivacyPage extends ConsumerWidget {
       _Fact(Icons.local_fire_department_outlined, 'Fire detections',
           'A public NASA file is downloaded while the layer is on. No location or identity is sent.'),
       _Fact(Icons.layers_outlined, 'Rain and land cover layers',
-          'While switched on, map pictures for the area you look at are loaded from NASA (rain) and Esri (land cover), like basemap tiles.'),
+          'While switched on, map pictures for the area you look at are loaded from NASA (rain) and Esri (land cover), like basemap tiles. Monthly rainfall reads public CHIRPS files from UC Santa Barbara; no location or identity is sent.'),
       _Fact(Icons.wb_cloudy_outlined, 'Weather forecast',
           'Only when you ask: the map centre, rounded to about 1 km, is sent to Open-Meteo.'),
       _Fact(Icons.folder_outlined, 'Projects, markers, tracks',
           'Stay on this phone. They leave it only when you export or share them yourself.'),
       _Fact(Icons.place_outlined, 'Place name on photos',
           'When switched on, the photo position is sent to OpenStreetMap Nominatim to look up the village and district.'),
+      if (accountsAvailable)
       _Fact(Icons.account_circle_outlined, 'Account (optional)',
           'Only your email and name are kept on the server (Supabase), readable by you alone. The session is stored encrypted on this phone. You can delete the account in Settings ▸ Account.'),
       const _Note('No analytics, no advertising, no background tracking. The app holds no secret keys and never stores your password.'),
@@ -524,11 +527,11 @@ class _AboutPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Page(title: tr('About'), children: [
-        ListTile(title: Text(tr('WanoMaps Viewer')), subtitle: Text('Version $kAppVersion')),
+        ListTile(title: const Text('WanoMaps'), subtitle: Text('Version $kAppVersion')),
         _Header('Map data & credits'),
         _Note('© OpenStreetMap contributors · Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0) · Terrain Tiles (Mapzen, '
             'AWS Open Data) · OpenTopoMap (CC-BY-SA) · Fire detections: NASA FIRMS (LANCE/EOSDIS) · Rain: NASA GPM '
-            'IMERG via NASA GIBS · Land cover: Impact Observatory, Microsoft, Esri (CC BY 4.0) · Weather: Open-Meteo.com '
+            'IMERG via NASA GIBS · Monthly rainfall: CHIRPS v3 and CHPclim v2 (Climate Hazards Center, UCSB) · Land cover: Impact Observatory, Microsoft, Esri (CC BY 4.0) · Weather: Open-Meteo.com '
             '(CC BY 4.0) · MapLibre · Open Sans (Apache 2.0)'),
       ]);
 }

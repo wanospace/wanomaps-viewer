@@ -9,6 +9,7 @@ import '../app/settings.dart';
 import '../app/theme.dart';
 import '../geo/geodesy.dart';
 import 'catalog.dart';
+import 'connectors/chirps.dart';
 import 'connectors/landcover.dart';
 import 'connectors/rain.dart';
 import 'connectors/weather.dart' show zoneName;
@@ -38,6 +39,12 @@ String agoText(DateTime t) {
   if (d.inHours < 48) return trf('{n} h ago', {'n': d.inHours});
   return trf('{n} days ago', {'n': d.inDays});
 }
+
+const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+  'November', 'December'];
+
+/// "October 2026" in the app language.
+String monthLabel(int year, int month) => '${tr(_months[month - 1])} $year';
 
 /// Half-hour of a rain picture in the phone's time zone, e.g. "09:30–10:00 WITA".
 String rainTimeLabel(DateTime utc) {
@@ -80,6 +87,10 @@ String resultLine(LayerResult r, DatasetDef d, IntelState s) {
       FetchStatus.idle => tr('Not loaded'),
       FetchStatus.loading => tr('Loading…'),
       FetchStatus.error => trf('No data — {reason}', {'reason': tr(r.message)}),
+      _ when d.id == 'chirps' && r.validTime != null => trf('{month} · {what}', {
+          'month': monthLabel(r.validTime!.year, r.validTime!.month),
+          'what': tr(r.grid?.normal != null ? 'compared with normal' : 'total rainfall'),
+        }),
       _ when d.id == 'rain' && r.validTime != null => trf('Rain picture of {time} ({ago}){stale}', {
           'time': rainTimeLabel(r.validTime!),
           'ago': agoText(r.validTime!),
@@ -97,6 +108,125 @@ String resultLine(LayerResult r, DatasetDef d, IntelState s) {
     FetchStatus.empty => 'No detections in ${s.area.name} · ${s.window.label}$when',
     FetchStatus.error => 'No data — ${r.message}',
   };
+}
+
+/// CHIRPS: month, totals or compared with normal, legend.
+class ChirpsControls extends ConsumerWidget {
+  const ChirpsControls({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(intelProvider);
+    final ctl = ref.read(intelProvider.notifier);
+    final percent = chirpsPercent(s.options);
+    final chosen = chirpsMonthOption(s.options);
+    final now = DateTime.now();
+    final months = [for (var i = 1; i <= kChirpsMonthsBack; i++) monthBefore(now.year, now.month, i)];
+    final shown = s.resultOf('chirps').validTime;
+    final muted = TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Text(tr('Month'), style: const TextStyle(fontSize: 12.5)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: DropdownButton<String>(
+            isExpanded: true,
+            isDense: true,
+            value: chosen == null ? '' : '${chosen.$1}-${chosen.$2.toString().padLeft(2, '0')}',
+            items: [
+              DropdownMenuItem(
+                value: '',
+                child: Text(shown == null || chosen != null
+                    ? tr('Newest published')
+                    : trf('Newest published ({month})', {'month': monthLabel(shown.year, shown.month)})),
+              ),
+              for (final (y, m) in months)
+                DropdownMenuItem(value: '$y-${m.toString().padLeft(2, '0')}', child: Text(monthLabel(y, m))),
+            ],
+            onChanged: (v) => v == null ? null : ctl.setOption('chirps', 'chirps.month', v),
+          ),
+        ),
+      ]),
+      const SizedBox(height: 8),
+      SegmentedButton<bool>(
+        showSelectedIcon: false,
+        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        segments: [
+          ButtonSegment(value: false, label: Text(tr('Total (mm)'))),
+          ButtonSegment(value: true, label: Text(tr('Compared with normal'))),
+        ],
+        selected: {percent},
+        onSelectionChanged: (v) => ctl.setOption('chirps', 'chirps.mode', v.first ? 'percent' : 'total'),
+      ),
+      const SizedBox(height: 10),
+      _ClassBar(legend: percent ? kChirpsPercentLegend : kChirpsTotalLegend),
+      const SizedBox(height: 2),
+      Text(
+          percent
+              ? tr('Percent of the long-term mean for that month: brown = drier than usual, green = wetter.')
+              : tr('Millimetres of rain in the month. Tap the map to read the value at a point.'),
+          style: muted),
+      if (percent) Text(tr('The first time, about 2 MB of long-term mean is downloaded for each month.'), style: muted),
+    ]);
+  }
+}
+
+class _ClassBar extends StatelessWidget {
+  const _ClassBar({required this.legend});
+  final List<(double, String, int)> legend;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Row(children: [for (final (_, _, c) in legend) Expanded(child: Container(height: 10, color: Color(c)))]),
+        const SizedBox(height: 2),
+        Row(children: [
+          for (final (_, label, _) in legend)
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 10.5), textAlign: TextAlign.center)),
+        ]),
+      ]);
+}
+
+/// Value of a one-picture layer (CHIRPS) at a tapped point.
+Future<void> showChirpsValue(BuildContext context, LayerResult r, List<double> lonLat) {
+  final g = r.grid!, t = r.validTime!;
+  final v = g.valueAt(lonLat[0], lonLat[1]);
+  final n = g.normalAt(lonLat[0], lonLat[1]);
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) {
+      final scheme = Theme.of(c).colorScheme;
+      final data = Theme.of(c).extension<DataColors>()!;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.water_drop_outlined, color: Color(0xFF1565C0)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(trf('Rainfall {month}', {'month': monthLabel(t.year, t.month)}), style: Theme.of(c).textTheme.titleLarge)),
+          ]),
+          const SizedBox(height: 6),
+          KindTag(tr('Observation'), color: data.observation),
+          const SizedBox(height: 10),
+          if (v == null)
+            Text(tr('No data here (sea, lake or outside the area read).'))
+          else ...[
+            Text(trf('{mm} mm in the month', {'mm': v.toStringAsFixed(0)}), style: Theme.of(c).textTheme.headlineSmall),
+            if (n != null && n > 0)
+              Text(trf('Normal for this month: {n} mm — {p}% of normal', {
+                'n': n.toStringAsFixed(0),
+                'p': (v / n * 100).toStringAsFixed(0),
+              })),
+          ],
+          const SizedBox(height: 8),
+          Text(trf('Pixel about 5.5 km around {lat}, {lon}. Source: CHIRPS v3 (Climate Hazards Center, UCSB).', {
+            'lat': lonLat[1].toStringAsFixed(3),
+            'lon': lonLat[0].toStringAsFixed(3),
+          }), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+        ]),
+      );
+    },
+  );
 }
 
 /// Rain rate colours (mm per hour).
@@ -306,7 +436,8 @@ class _DatasetRow extends ConsumerWidget {
                   KindTag(def.kind.label, color: kindColor(context, def.kind)),
                   KindTag(def.online ? 'Online' : 'Offline'),
                   if (b != null) const KindTag('Basemap'),
-                  if (isMemberFeature(def.id) || (b != null && isMemberFeature(b.basemapId))) KindTag(tr('Member')),
+                  if (accountsAvailable && (isMemberFeature(def.id) || (b != null && isMemberFeature(b.basemapId))))
+                    KindTag(tr('Member')),
                   Text(def.provider.split('(').first.trim(), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
                 ]),
                 if (b == null && active && def.id != 'weather') ...[
@@ -422,6 +553,7 @@ class _Details extends ConsumerWidget {
               Text(resultLine(r, def, s), style: TextStyle(color: r.status == FetchStatus.error ? scheme.error : null)),
               if (def.id == 'firms') ...[const SizedBox(height: 10), const FireLegend()],
               if (def.id == 'rain') ...[const SizedBox(height: 10), const RainLegend()],
+              if (def.id == 'chirps') ...[const SizedBox(height: 10), const ChirpsControls()],
               if (def.id == 'landcover') ...[
                 const SizedBox(height: 10),
                 Row(children: [

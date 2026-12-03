@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'catalog.dart';
+import 'connectors/chirps.dart';
 import 'connectors/firms.dart';
 import 'connectors/landcover.dart';
 import 'connectors/rain.dart';
@@ -107,6 +108,7 @@ class IntelController extends Notifier<IntelState> {
     _connectors['firms'] = FirmsConnector(_cache!);
     _connectors['rain'] = RainConnector(_cache!);
     _connectors['landcover'] = LandCoverConnector();
+    _connectors['chirps'] = ChirpsConnector(_cache!);
     _prefs = File(p.join(support.path, 'intel.json'));
     if (_prefs!.existsSync()) {
       try {
@@ -203,7 +205,7 @@ class IntelController extends Notifier<IntelState> {
     final previous = state.resultOf(id);
     // keep showing the previous points while loading (no flicker); the status says "loading"
     _setResult(id, LayerResult(status: FetchStatus.loading, features: previous.features, fetchedAt: previous.fetchedAt,
-        tiles: previous.tiles, validTime: previous.validTime));
+        tiles: previous.tiles, validTime: previous.validTime, image: previous.image, grid: previous.grid));
     LayerResult r;
     try {
       r = await c.fetch(area: state.area, window: state.window, isCancelled: cancelled, force: force, options: state.options);

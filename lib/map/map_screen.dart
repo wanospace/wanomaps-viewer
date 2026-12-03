@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -11,7 +12,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' hide Annotation;
+import 'package:file_picker/file_picker.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../account/account.dart';
 import '../account/account_screen.dart';
@@ -33,6 +37,11 @@ import '../intel/intel_controller.dart';
 import '../intel/intel_sheets.dart';
 import '../online/online.dart';
 import '../overlays/overlay_store.dart';
+import '../print/print_content.dart';
+import '../print/print_geometry.dart';
+import '../print/print_pdf.dart';
+import '../print/print_sheet.dart';
+import '../print/print_style.dart';
 import '../projects/import_service.dart';
 import '../projects/project_library.dart';
 import '../userdata/annotation.dart';
@@ -155,6 +164,9 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   late final Ticker _gpsTicker = createTicker(_onGpsTick);
   Duration _lastTick = Duration.zero;
   bool _gpsDrawing = false, _compassOn = false, _cameraBusy = false, _landscape = false;
+  // heading up: the map turns with the phone (second tap on the compass button)
+  bool _headingUp = false, _rotating = false;
+  DateTime _lastTurn = DateTime(0);
   double _landscapeSign = 1;
 
   @override
@@ -190,6 +202,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   void dispose() {
     _gpsTicker.dispose();
     if (_compassOn) ref.read(compassProvider.notifier).release();
+    if (_headingUp) ref.read(compassProvider.notifier).release();
     _onlineTimer?.cancel();
     _loadingTimer?.cancel();
     camera.dispose();
@@ -244,6 +257,12 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   Future<void> _onStyleLoaded() async {
     final c = controller;
     if (c == null) return;
+    final swap = _styleSwap; // the print style has loaded: nothing of ours to add to it
+    if (swap != null) {
+      _styleSwap = null;
+      if (!swap.isCompleted) swap.complete();
+      return;
+    }
     for (final img in built.images) {
       final bytes = await _wmpMarkerPng(img);
       if (bytes != null) await c.addImage(img.id, bytes);
@@ -259,6 +278,12 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     await _pushFire();
     await _pushRasters();
     if (!ref.read(annotationsVisibleProvider)) _setAnnotationsVisible(false);
+    if (_restoringStyle) {
+      // back from printing: the style as first loaded, so re-apply what was switched since
+      _restoringStyle = false;
+      _reapplyVisibility();
+      return;
+    }
     if (!_focusPending() && !_consumeTarget()) _fit();
     // once per project per session: the map is rebuilt whenever data is added or the basemap key changes
     if (built.notes.isNotEmpty && mounted && _notesShown.add(widget.project?.uid ?? '')) {
@@ -336,8 +361,54 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     _kickGps();
   }
 
+  /// Compass button: north up → heading up → north up.
+  Future<void> _compassPressed() async {
+    final c = controller;
+    if (c == null) return;
+    if (_headingUp) {
+      setState(() => _headingUp = false);
+      ref.read(compassProvider.notifier).release();
+      await c.animateCamera(CameraUpdate.bearingTo(0));
+      return;
+    }
+    if (camera.value.bearing.abs() >= 0.5) {
+      await c.animateCamera(CameraUpdate.bearingTo(0));
+      await c.animateCamera(CameraUpdate.tiltTo(0));
+      return;
+    }
+    setState(() => _headingUp = true);
+    ref.read(compassProvider.notifier).acquire();
+    _turnWithPhone();
+    // a phone without a magnetometer never gives a reading: say so instead of doing nothing
+    Future<void>.delayed(const Duration(seconds: 3), () {
+      if (!mounted || !_headingUp || ref.read(compassProvider) != null) return;
+      setState(() => _headingUp = false);
+      ref.read(compassProvider.notifier).release();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(tr('This phone gives no compass reading.'))));
+    });
+  }
+
+  /// Heading up: turn the map to where the phone points (GPS course when moving fast).
+  Future<void> _turnWithPhone() async {
+    final c = controller;
+    final h = _heading();
+    if (!_headingUp || c == null || h == null || _rotating) return;
+    final now = DateTime.now();
+    if (now.difference(_lastTurn) < const Duration(milliseconds: 60)) return; // ~15 turns a second at most
+    if (angleDelta(camera.value.bearing, h).abs() < 1.5) return; // ignore sensor jitter
+    _rotating = true;
+    _lastTurn = now;
+    try {
+      await c.moveCamera(CameraUpdate.bearingTo(h));
+    } finally {
+      _rotating = false;
+    }
+  }
+
   /// GPS course when moving fast enough for it to mean something, otherwise the compass.
-  void _updateHeading() {
+  void _updateHeading() => _smooth.targetHeading = _heading();
+
+  double? _heading() {
     final p = ref.read(locationProvider).position;
     double? h;
     if (p != null && p.heading >= 0 && p.speed >= 1.5) {
@@ -349,7 +420,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
         h = (h + 90 * _landscapeSign + 360) % 360;
       }
     }
-    _smooth.targetHeading = h;
+    return h;
   }
 
   void _kickGps() {
@@ -443,7 +514,11 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
         // top → bottom, so each layer can be put below the one above it
         for (final (id, maxZoom, attribution) in rasterOverlays.reversed) {
           final r = s.resultOf(id);
-          final want = s.active.contains(id) ? r.tiles : null;
+          final pic = r.image, g = r.grid;
+          // tile layers are keyed by their URL, one-picture layers by the picture and its extent
+          final want = !s.active.contains(id)
+              ? null
+              : r.tiles ?? (pic != null && g != null ? 'img:${identityHashCode(pic)}:${g.west},${g.north}' : null);
           final layer = 'intel-$id', source = 'intel-$id-src';
           final opacity = s.opacityOf(id);
           if (_rasterUrl[id] != want) {
@@ -457,9 +532,22 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                 for (final (o, _, _) in rasterOverlays.skipWhile((x) => x.$1 != id).skip(1))
                   if (_rasterUrl.containsKey(o)) 'intel-$o',
               ];
-              await c.addSource(source, RasterSourceProperties(tiles: [want], tileSize: 256, maxzoom: maxZoom.toDouble(), attribution: attribution));
-              await c.addRasterLayer(source, layer, RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0),
-                  belowLayerId: above.isNotEmpty ? above.first : 'u-fire-heat');
+              final below = above.isNotEmpty ? above.first : 'u-fire-heat';
+              if (want.startsWith('img:')) {
+                await c.addImageSource(source, pic!,
+                    LatLngQuad(
+                      topLeft: LatLng(g!.north, g.west),
+                      topRight: LatLng(g.north, g.east),
+                      bottomRight: LatLng(g.south, g.east),
+                      bottomLeft: LatLng(g.south, g.west),
+                    ));
+                await c.addImageLayerBelow(layer, source, below);
+                await c.setLayerProperties(layer, RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0, rasterResampling: 'nearest'));
+              } else {
+                await c.addSource(source, RasterSourceProperties(tiles: [want], tileSize: 256, maxzoom: maxZoom.toDouble(), attribution: attribution));
+                await c.addRasterLayer(source, layer, RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0),
+                    belowLayerId: below);
+              }
               _rasterUrl[id] = want;
               _rasterOpacity[id] = opacity;
             }
@@ -639,6 +727,11 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       if (!mounted) return;
       await showFeatureSheet(context, projectDir: widget.project!.dir, manifest: manifest!, picks: picks);
       await _highlight(null);
+    } else {
+      // nothing drawn was hit: read the monthly rainfall under the finger when that layer is on
+      final s = ref.read(intelProvider);
+      final r = s.resultOf('chirps');
+      if (s.active.contains('chirps') && r.grid != null && r.validTime != null) await showChirpsValue(context, r, ll);
     }
   }
 
@@ -869,6 +962,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     ref.listen(recorderProvider, (_, _) => _pushLive());
     ref.listen(locationProvider, (_, _) => _pushGps());
     ref.listen(compassProvider, (_, _) {
+      if (_headingUp) _turnWithPhone();
       if (!_smooth.hasPosition) return;
       _updateHeading();
       _kickGps();
@@ -991,7 +1085,8 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
             ),
             MapRoundButton(tooltip: tr('Layers & legend'), onPressed: _openLayers, child: const Icon(Icons.layers_outlined)),
             MapRoundButton(tooltip: tr('Basemap'), onPressed: _chooseBasemap, child: const Icon(Icons.map_outlined)),
-            CompassButton(camera: camera, onReset: () => controller?.animateCamera(CameraUpdate.bearingTo(0)).then((_) => controller?.animateCamera(CameraUpdate.tiltTo(0)))),
+            MapRoundButton(tooltip: tr('Print map (PDF)'), onPressed: _printMap, child: const Icon(Icons.print_outlined)),
+            CompassButton(camera: camera, headingUp: _headingUp, onPressed: _compassPressed),
             MapRoundButton(
               tooltip: follow ? 'Following your location (tap to stop)' : 'My location',
               active: follow,
@@ -1104,13 +1199,22 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
 
   Future<void> _openIntel() => showIntelCatalog(context, onBasemap: (id) => _setBasemap(id), centre: () => _center);
 
-  String _attributionText(BasemapDef? b) {
+  /// [drawnOnly]: only layers that actually have something on the map (for the printed sheet).
+  String _attributionText(BasemapDef? b, {bool drawnOnly = false}) {
+    final s = ref.read(intelProvider);
+    bool shown(String id) {
+      if (!s.active.contains(id)) return false;
+      if (!drawnOnly) return true;
+      final r = s.resultOf(id);
+      return r.tiles != null || r.image != null || r.features.isNotEmpty;
+    }
+
     final parts = <String>[
       if (b != null && b.attribution.isNotEmpty) b.attribution,
       if (widget.project != null) 'Project data: ${manifest?.projectName ?? 'WMP'}',
-      if (ref.read(intelProvider).active.contains('firms')) 'Fires: NASA FIRMS',
+      if (shown('firms')) 'Fires: NASA FIRMS',
       for (final (id, _, attribution) in rasterOverlays)
-        if (ref.read(intelProvider).active.contains(id)) attribution,
+        if (shown(id)) attribution,
     ];
     return parts.isEmpty ? 'WanoMaps' : parts.join(' · ');
   }
@@ -1316,6 +1420,205 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     }
     ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: b.id));
     _checkOnline();
+  }
+
+  // ------------------------------------------------------------------ print (georeferenced PDF)
+
+  Completer<void>? _styleSwap;
+  bool _restoringStyle = false, _printing = false;
+
+  void _reapplyVisibility() {
+    final active = _activeBasemap?.layerId;
+    for (final id in built.basemapLayerIds) {
+      controller?.setLayerVisibility(id, id == active);
+    }
+    ref.read(visibilityProvider).forEach((uid, v) {
+      for (final id in built.mapLayerIds[uid] ?? const <String>[]) {
+        controller?.setLayerVisibility(id, v);
+      }
+    });
+    final hidden = ref.read(hiddenOverlaysProvider);
+    for (final o in widget.overlays) {
+      for (final id in built.mapLayerIds[o.id] ?? const <String>[]) {
+        controller?.setLayerVisibility(id, !hidden.contains(o.id));
+      }
+    }
+  }
+
+  /// The current map as one style document (see print_style.dart).
+  Future<Map<String, Object?>> _printStyleDoc() async {
+    final settings = ref.read(settingsProvider);
+    final fresh = buildProjectStyle(
+      projectDir: widget.project?.dir,
+      manifest: manifest,
+      styles: styles,
+      basemaps: basemaps,
+      activeBasemap: _activeId(settings.basemap),
+      glyphs: widget.glyphs,
+      overlays: widget.overlays,
+      hiddenOverlays: ref.read(hiddenOverlaysProvider),
+      visibilityOverrides: ref.read(visibilityProvider),
+      labelScale: settings.labelScale,
+    );
+    final s = ref.read(intelProvider);
+    final rasters = <PrintRaster>[];
+    final tmp = await getTemporaryDirectory();
+    for (final (id, maxZoom, _) in rasterOverlays) {
+      if (!s.active.contains(id)) continue;
+      final r = s.resultOf(id), g = r.grid, pic = r.image;
+      if (r.tiles != null) {
+        rasters.add(PrintRaster.tiles(id, r.tiles!, maxZoom: maxZoom, opacity: s.opacityOf(id)));
+      } else if (pic != null && g != null) {
+        final f = File(p.join(tmp.path, 'print-$id.png'))..writeAsBytesSync(pic);
+        rasters.add(PrintRaster.image(id, fileUrl(f.path), [
+          [g.west, g.north], [g.east, g.north], [g.east, g.south], [g.west, g.south],
+        ], opacity: s.opacityOf(id)));
+      }
+    }
+    final tracks = ref.read(tracksProvider).value ?? const <Track>[];
+    final visibleTracks = ref.read(visibleTracksProvider);
+    final fire = s.active.contains('firms') ? fireMapFeatures(s.resultOf('firms'), DateTime.now().toUtc(), s.opacityOf('firms')) : const <Map<String, Object?>>[];
+    return printStyle(
+      fresh.style,
+      data: {
+        UserSource.annotations: featureCollection(ref.read(annotationsProvider).map((a) => a.toFeature())),
+        UserSource.tracks: featureCollection([
+          for (final t in tracks.where((t) => visibleTracks.contains(t.id)))
+            if (t.toFeature() case final f?) f,
+        ]),
+        kFireSource: featureCollection(fire),
+      },
+      rasters: rasters,
+      annotationsVisible: ref.read(annotationsVisibleProvider),
+      markerDots: {
+        for (final m in fresh.images)
+          m.id: (
+            color: '#${((parseWmpColor(m.fill) ?? 0xFF3B82F6) & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+            radius: math.max(3.0, m.sizePx / 2),
+          ),
+      },
+    );
+  }
+
+  Future<void> _printMap() async {
+    final c = controller;
+    if (c == null || !_ready || _printing) return;
+    final opts = await showPrintOptions(context, defaultTitle: manifest?.projectName ?? tr('Map'));
+    if (opts == null || !mounted) return;
+    _printing = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context, rootNavigator: true);
+    final status = ValueNotifier(tr('Drawing the map…'));
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 18),
+            Expanded(child: ValueListenableBuilder(valueListenable: status, builder: (_, v, _) => Text(v))),
+          ]),
+        ),
+      ),
+    ));
+    if (_headingUp) {
+      _headingUp = false;
+      ref.read(compassProvider.notifier).release();
+    }
+    final cam = c.cameraPosition ?? CameraPosition(target: LatLng(camera.value.lat, camera.value.lon), zoom: camera.value.zoom);
+    final layout = printLayout(opts.paper, landscape: opts.landscape);
+    final plan = snapshotPlan(
+      frame: layout.map,
+      viewWidth: MediaQuery.sizeOf(context).width,
+      zoom: cam.zoom,
+      pixelRatio: MediaQuery.devicePixelRatioOf(context),
+      longSidePx: opts.paper == Paper.a3 ? 2600 : 2000,
+    );
+    final extent = PrintExtent.around(
+      lon: cam.target.longitude,
+      lat: cam.target.latitude,
+      widthM: plan.width * metresPerPixel(plan.zoom),
+      heightM: plan.height * metresPerPixel(plan.zoom),
+    );
+    Uint8List? png;
+    Object? error;
+    var swapped = false;
+    try {
+      final doc = await _printStyleDoc();
+      final swap = _styleSwap = Completer<void>();
+      _ready = false;
+      swapped = true;
+      await c.setStyle(jsonEncode(doc));
+      await swap.future.timeout(const Duration(seconds: 20));
+      await c.moveCamera(CameraUpdate.newCameraPosition(CameraPosition(target: cam.target, zoom: plan.zoom)));
+      png = await c.takeSnapshot(width: plan.width, height: plan.height).timeout(const Duration(seconds: 120));
+    } on Object catch (e) {
+      error = e;
+    } finally {
+      if (swapped) {
+        _styleSwap = null;
+        _images.clear();
+        _rasterUrl.clear();
+        _rasterOpacity.clear();
+        _restoringStyle = true;
+        try {
+          await c.setStyle(styleString);
+          await c.moveCamera(CameraUpdate.newCameraPosition(cam));
+        } on Object catch (e) {
+          debugPrint('restore style: $e');
+        }
+      }
+    }
+    Uint8List? pdf;
+    if (png != null && mounted) {
+      status.value = tr('Making the PDF…');
+      try {
+        final jpg = await _jpegInIsolate(png);
+        final settings = ref.read(settingsProvider);
+        final basemap = basemaps.where((x) => x.id == _activeId(settings.basemap)).firstOrNull;
+        final shown = ref.read(annotationsVisibleProvider) ? ref.read(annotationsProvider) : const <Annotation>[];
+        final tracks = ref.read(tracksProvider).value ?? const <Track>[];
+        final visibleTracks = ref.read(visibleTracksProvider);
+        pdf = await buildPrintPdf(composeSheet(
+          layout: layout,
+          extent: extent,
+          mapImage: jpg,
+          title: opts.title,
+          basemapName: basemap == null || basemap.kind == BasemapKind.none ? null : basemap.name,
+          projectName: manifest?.projectName,
+          annotations: shown,
+          tracks: tracks.where((t) => visibleTracks.contains(t.id)).length,
+          imported: [
+            for (final o in widget.overlays)
+              if (o.onMap && !ref.read(hiddenOverlaysProvider).contains(o.id)) (o.name, o.kind == OverlayKind.vector ? o.color : ''),
+          ],
+          intel: ref.read(intelProvider),
+          attribution: _attributionText(basemap, drawnOnly: true),
+          now: DateTime.now(),
+        ));
+      } on Object catch (e) {
+        error = e;
+      }
+    }
+    if (nav.canPop()) nav.pop();
+    status.dispose();
+    _printing = false;
+    if (!mounted) return;
+    if (pdf == null) {
+      messenger.showSnackBar(SnackBar(content: Text(trf('The map could not be printed: {reason}', {'reason': '${error ?? tr('no picture')}'}))));
+      return;
+    }
+    final now = DateTime.now();
+    final safe = opts.title.replaceAll(RegExp(r'[^\w\- ]+'), '_').trim();
+    final name = '${safe.isEmpty ? 'wanomaps' : safe} ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.pdf';
+    try {
+      final saved = await FilePicker.saveFile(fileName: name, bytes: pdf, mimeType: 'application/pdf', dialogTitle: name);
+      if (saved != null) messenger.showSnackBar(SnackBar(content: Text(trf('Saved {name}', {'name': name}))));
+    } on Object catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(trf('The map could not be printed: {reason}', {'reason': '$e'}))));
+    }
   }
 
   // ------------------------------------------------------------------ WMP point symbols
@@ -1539,3 +1842,13 @@ class _ToolPanel extends StatelessWidget {
     );
   }
 }
+
+/// JPEG keeps the PDF small (a PNG of a satellite basemap is several times bigger).
+Uint8List _pngToJpeg(Uint8List png) {
+  final pic = img.decodePng(png);
+  if (pic == null) throw const FormatException('map picture unreadable');
+  return Uint8List.fromList(img.encodeJpg(pic, quality: 88));
+}
+
+// top-level, so the isolate gets only the picture (a closure inside the state would capture it)
+Future<Uint8List> _jpegInIsolate(Uint8List png) => Isolate.run(() => _pngToJpeg(png));
