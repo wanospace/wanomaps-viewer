@@ -257,6 +257,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     await _pushTool();
     await _pushRoute();
     await _pushFire();
+    await _pushRasters();
     if (!ref.read(annotationsVisibleProvider)) _setAnnotationsVisible(false);
     if (!_focusPending() && !_consumeTarget()) _fit();
     // once per project per session: the map is rebuilt whenever data is added or the basemap key changes
@@ -420,6 +421,59 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     final on = s.active.contains('firms');
     final r = s.resultOf('firms');
     await _setSource(kFireSource, featureCollection(on ? fireMapFeatures(r, DateTime.now().toUtc(), s.opacityOf('firms')) : const []));
+  }
+
+  /// Raster intelligence layers (land cover, rain): added, replaced or removed on the live map.
+  final _rasterUrl = <String, String>{};
+  final _rasterOpacity = <String, double>{};
+  bool _rasterBusy = false, _rasterAgain = false;
+
+  Future<void> _pushRasters() async {
+    final c = controller;
+    if (!_ready || c == null) return;
+    if (_rasterBusy) {
+      _rasterAgain = true; // one pass at a time; the newest state wins
+      return;
+    }
+    _rasterBusy = true;
+    try {
+      do {
+        _rasterAgain = false;
+        final s = ref.read(intelProvider);
+        // top → bottom, so each layer can be put below the one above it
+        for (final (id, maxZoom, attribution) in rasterOverlays.reversed) {
+          final r = s.resultOf(id);
+          final want = s.active.contains(id) ? r.tiles : null;
+          final layer = 'intel-$id', source = 'intel-$id-src';
+          final opacity = s.opacityOf(id);
+          if (_rasterUrl[id] != want) {
+            if (_rasterUrl.containsKey(id)) {
+              await c.removeLayer(layer);
+              await c.removeSource(source);
+              _rasterUrl.remove(id);
+            }
+            if (want != null) {
+              final above = [
+                for (final (o, _, _) in rasterOverlays.skipWhile((x) => x.$1 != id).skip(1))
+                  if (_rasterUrl.containsKey(o)) 'intel-$o',
+              ];
+              await c.addSource(source, RasterSourceProperties(tiles: [want], tileSize: 256, maxzoom: maxZoom.toDouble(), attribution: attribution));
+              await c.addRasterLayer(source, layer, RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0),
+                  belowLayerId: above.isNotEmpty ? above.first : 'u-fire-heat');
+              _rasterUrl[id] = want;
+              _rasterOpacity[id] = opacity;
+            }
+          } else if (want != null && _rasterOpacity[id] != opacity) {
+            await c.setLayerProperties(layer, RasterLayerProperties(rasterOpacity: opacity));
+            _rasterOpacity[id] = opacity;
+          }
+        }
+      } while (_rasterAgain && mounted);
+    } on Object catch (e) {
+      debugPrint('raster layers: $e');
+    } finally {
+      _rasterBusy = false;
+    }
   }
 
   Future<void> _pushRoute() async {
@@ -822,6 +876,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     _landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     ref.listen(intelProvider, (a, b) {
       if (a?.results['firms'] != b.results['firms'] || a?.active != b.active || a?.opacity != b.opacity) _pushFire();
+      if (a?.results != b.results || a?.active != b.active || a?.opacity != b.opacity) _pushRasters();
     });
     final gps = ref.watch(locationProvider);
     final rec = ref.watch(recorderProvider);
@@ -896,6 +951,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                     onTap: () => showTrackingSheet(context),
                   ),
                 if (intel.active.contains('firms')) _firePill(intel),
+                if (intel.active.contains('rain')) _rainPill(intel),
                 ValueListenableBuilder<bool?>(
                   valueListenable: online,
                   builder: (_, v, _) => v == false
@@ -1027,13 +1083,34 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     );
   }
 
-  Future<void> _openIntel() => showIntelCatalog(context, onBasemap: (id) => _setBasemap(id));
+  Widget _rainPill(IntelState s) {
+    final r = s.resultOf('rain');
+    final t = r.validTime;
+    return StatusPill(
+      icon: switch (r.status) {
+        FetchStatus.loading => Icons.downloading,
+        FetchStatus.error => Icons.cloud_off,
+        _ => Icons.water_drop_outlined,
+      },
+      color: r.status == FetchStatus.error ? Theme.of(context).colorScheme.error : const Color(0xFF1565C0),
+      label: r.status == FetchStatus.error
+          ? tr('Rain · no data')
+          : t == null
+              ? tr('Rain · loading…')
+              : trf('Rain · {time} ({ago})', {'time': rainTimeLabel(t), 'ago': agoText(t)}),
+      onTap: () => showDatasetDetails(context, allDatasets.firstWhere((d) => d.id == 'rain')),
+    );
+  }
+
+  Future<void> _openIntel() => showIntelCatalog(context, onBasemap: (id) => _setBasemap(id), centre: () => _center);
 
   String _attributionText(BasemapDef? b) {
     final parts = <String>[
       if (b != null && b.attribution.isNotEmpty) b.attribution,
       if (widget.project != null) 'Project data: ${manifest?.projectName ?? 'WMP'}',
       if (ref.read(intelProvider).active.contains('firms')) 'Fires: NASA FIRMS',
+      for (final (id, _, attribution) in rasterOverlays)
+        if (ref.read(intelProvider).active.contains(id)) attribution,
     ];
     return parts.isEmpty ? 'WanoMaps' : parts.join(' · ');
   }

@@ -3,6 +3,9 @@
 library;
 
 import 'connectors/firms.dart';
+import 'connectors/landcover.dart';
+import 'connectors/rain.dart';
+import 'connectors/weather.dart';
 import 'dataset.dart';
 
 /// Reference layers that already exist as basemaps; activating one switches the basemap.
@@ -58,12 +61,13 @@ const basemapDatasets = [
   BasemapDataset(
     DatasetDef(
       id: 'bm-s2',
-      name: 'Satellite image 2023 (Sentinel-2 cloudless)',
-      category: DataCategory.vegetation,
+      name: 'Satellite photo 2023 (Sentinel-2 cloudless)',
+      category: DataCategory.imagery,
       kind: DataKind.historical,
       type: DataType.tiles,
-      description: 'Cloud-free true-colour mosaic of Sentinel-2 images from 2023. Useful to see land cover '
-          'and plantation blocks; not a current image.',
+      description: 'Cloud-free true-colour photo mosaic of Sentinel-2 images from 2023 — the same picture as the '
+          '"Satellite" basemap. Useful to recognise plantation blocks, roads and rivers. It is a photo, not a land '
+          'cover map (no classes) and not a current image; for classes use "Land cover 10 m".',
       provider: 'EOX IT Services (contains modified Copernicus Sentinel data 2023)',
       license: 'CC BY-NC-SA 4.0 — non-commercial use',
       coverage: 'Global',
@@ -77,9 +81,18 @@ const basemapDatasets = [
   ),
 ];
 
-/// Datasets fetched by a connector and drawn as overlays.
-const overlayDatasets = [firmsDataset];
+/// Datasets fetched by a connector and drawn as overlays (points or raster tiles).
+const overlayDatasets = [firmsDataset, rainDataset, landCoverDataset];
 
-List<DatasetDef> get allDatasets => [...overlayDatasets, for (final b in basemapDatasets) b.def];
+/// Raster overlays, bottom → top, with the zoom up to which the provider has tiles and the credit.
+const rasterOverlays = <(String id, int maxZoom, String attribution)>[
+  ('landcover', kLandCoverMaxZoom, 'Land cover: Impact Observatory, Microsoft, Esri (CC BY 4.0)'),
+  ('rain', kImergMaxZoom, 'Rain: NASA GPM IMERG / GIBS'),
+];
+
+/// Not map layers: values for one place, opened from the catalogue.
+const pointDatasets = [weatherDataset];
+
+List<DatasetDef> get allDatasets => [...overlayDatasets, ...pointDatasets, for (final b in basemapDatasets) b.def];
 
 BasemapDataset? basemapDatasetFor(String id) => basemapDatasets.where((b) => b.def.id == id).firstOrNull;

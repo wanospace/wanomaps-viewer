@@ -1,0 +1,196 @@
+/// Forecast sheet for one place (Open-Meteo). Every value is labelled as a forecast; missing values show
+/// as "—", never as 0.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app/i18n.dart';
+import '../app/theme.dart';
+import 'connectors/weather.dart';
+import 'dataset.dart';
+import 'intel_controller.dart';
+import 'intel_sheets.dart';
+
+Future<void> showWeatherSheet(BuildContext context, {required double lon, required double lat}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        maxChildSize: 0.95,
+        builder: (_, sc) => _WeatherSheet(lon: lon, lat: lat, scroll: sc),
+      ),
+    );
+
+IconData weatherIcon(int? code) => switch (code) {
+      0 || 1 => Icons.wb_sunny_outlined,
+      2 => Icons.wb_cloudy_outlined,
+      3 => Icons.cloud_outlined,
+      45 || 48 => Icons.foggy,
+      51 || 53 || 55 || 56 || 57 || 61 || 80 => Icons.grain,
+      63 || 65 || 66 || 67 || 81 || 82 => Icons.water_drop_outlined,
+      95 || 96 || 99 => Icons.thunderstorm_outlined,
+      71 || 73 || 75 || 77 || 85 || 86 => Icons.ac_unit,
+      _ => Icons.help_outline,
+    };
+
+String _n(double? v, {int digits = 0, String unit = ''}) => v == null ? '—' : '${v.toStringAsFixed(digits)}$unit';
+String _two(int v) => v.toString().padLeft(2, '0');
+
+class _WeatherSheet extends ConsumerStatefulWidget {
+  const _WeatherSheet({required this.lon, required this.lat, required this.scroll});
+  final double lon, lat;
+  final ScrollController scroll;
+
+  @override
+  ConsumerState<_WeatherSheet> createState() => _WeatherSheetState();
+}
+
+class _WeatherSheetState extends ConsumerState<_WeatherSheet> {
+  late Future<WeatherForecast> _f = ref.read(intelProvider.notifier).weatherAt(widget.lon, widget.lat);
+
+  void _reload() => setState(() => _f = ref.read(intelProvider.notifier).weatherAt(widget.lon, widget.lat, force: true));
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final fc = Theme.of(context).extension<DataColors>()!.forecast;
+    return FutureBuilder<WeatherForecast>(
+      future: _f,
+      builder: (context, snap) {
+        final head = <Widget>[
+          Row(children: [
+            Expanded(child: Text(tr('Weather forecast'), style: t.titleLarge)),
+            IconButton(tooltip: tr('Refresh'), onPressed: snap.connectionState == ConnectionState.done ? _reload : null, icon: const Icon(Icons.refresh)),
+          ]),
+          Wrap(spacing: 6, children: [KindTag(tr('Forecast'), color: fc), KindTag(tr('Map centre'))]),
+          const SizedBox(height: 4),
+          Text(trf('Around {lat}, {lon} (rounded to about 1 km before asking)', {
+            'lat': widget.lat.toStringAsFixed(2),
+            'lon': widget.lon.toStringAsFixed(2),
+          }), style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 12),
+        ];
+        if (snap.connectionState != ConnectionState.done) {
+          return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+            ...head,
+            const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+          ]);
+        }
+        if (snap.hasError) {
+          final e = snap.error;
+          return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+            ...head,
+            Text(trf('No forecast — {reason}', {'reason': tr(e is ConnectorException ? e.message : '$e')}),
+                style: TextStyle(color: scheme.error)),
+          ]);
+        }
+        final w = snap.data!;
+        final now = w.now;
+        return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+          ...head,
+          if (now != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  Icon(weatherIcon(now.code), size: 44, color: scheme.primary),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${_n(now.temp, digits: 1, unit: ' °C')} · ${tr(weatherText(now.code))}', style: t.titleMedium),
+                      const SizedBox(height: 2),
+                      Text(trf('Model value for {time} {zone}', {'time': '${_two(now.time.hour)}:${_two(now.time.minute)}', 'zone': w.zone}),
+                          style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                      const SizedBox(height: 6),
+                      Text([
+                        '${tr('Humidity')} ${_n(now.humidity, unit: '%')}',
+                        '${tr('Clouds')} ${_n(now.cloud, unit: '%')}',
+                        '${tr('Wind')} ${_n(now.wind, unit: ' km/h')} ${tr(windFrom(now.windDir))}'.trim(),
+                        '${tr('Rain')} ${_n(now.precip, digits: 1, unit: ' mm')}',
+                      ].join(' · '), style: const TextStyle(fontSize: 13)),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          if (w.hours.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(tr('Next 24 hours'), style: t.titleSmall),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 118,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
+                for (final h in w.hours)
+                  Container(
+                    width: 62,
+                    margin: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(Tok.rSmall),
+                    ),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Text('${_two(h.time.hour)}:00', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      Icon(weatherIcon(h.code), size: 22),
+                      Text(_n(h.temp, unit: '°'), style: const TextStyle(fontSize: 13)),
+                      Text(h.prob == null ? '—' : '${h.prob}%',
+                          style: TextStyle(fontSize: 11.5, color: (h.prob ?? 0) >= 50 ? const Color(0xFF1565C0) : scheme.onSurfaceVariant,
+                              fontWeight: (h.prob ?? 0) >= 50 ? FontWeight.w700 : FontWeight.w400)),
+                      Text(_n(h.precip, digits: 1, unit: ' mm'), style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant)),
+                    ]),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 4),
+            Text(trf('Times in {zone}. Percent = chance of rain in that hour; mm = expected amount.', {'zone': w.zone}),
+                style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          ],
+          if (w.days.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(tr('Next days'), style: t.titleSmall),
+            for (final d in w.days)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(weatherIcon(d.code)),
+                title: Text('${_dayName(d.date)} · ${tr(weatherText(d.code))}'),
+                subtitle: Text([
+                  '${_n(d.tmin, unit: '°')} – ${_n(d.tmax, unit: '°C')}',
+                  '${tr('Rain')} ${_n(d.precip, digits: 1, unit: ' mm')}',
+                  '${tr('chance')} ${d.prob == null ? '—' : '${d.prob}%'}',
+                ].join(' · ')),
+              ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            [
+              tr('Forecast from weather models, not a measurement. For official warnings follow BMKG.'),
+              if (w.fetchedAt != null)
+                trf('Downloaded {time} ({ago}){stale}', {
+                  'time': hhmm(w.fetchedAt!),
+                  'ago': agoText(w.fetchedAt!),
+                  'stale': w.stale ? tr(' · offline copy') : '',
+                }),
+              tr('Source: Open-Meteo.com (CC BY 4.0).'),
+            ].join('\n'),
+            style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ]);
+      },
+    );
+  }
+
+  String _dayName(DateTime d) {
+    final today = DateTime.now();
+    if (d.year == today.year && d.month == today.month && d.day == today.day) return tr('Today');
+    final tomorrow = today.add(const Duration(days: 1));
+    if (d.year == tomorrow.year && d.month == tomorrow.month && d.day == tomorrow.day) return tr('Tomorrow');
+    const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    return '${tr(names[d.weekday - 1])} ${d.day}/${d.month}';
+  }
+}

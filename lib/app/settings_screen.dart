@@ -13,7 +13,7 @@ import '../projects/projects_screen.dart' show humanBytes;
 import 'settings.dart';
 import './i18n.dart';
 
-const kAppVersion = '0.9.0';
+const kAppVersion = '0.10.0';
 
 final _storageProvider = FutureProvider.autoDispose<int>((ref) async {
   final docs = await getApplicationDocumentsDirectory();
@@ -419,6 +419,10 @@ class _PrivacyPage extends ConsumerWidget {
           s.onlineServices ? 'Only the text or points you search for, when you ask.' : 'Off — nothing is sent.'),
       _Fact(Icons.local_fire_department_outlined, 'Fire detections',
           'A public NASA file is downloaded while the layer is on. No location or identity is sent.'),
+      _Fact(Icons.layers_outlined, 'Rain and land cover layers',
+          'While switched on, map pictures for the area you look at are loaded from NASA (rain) and Esri (land cover), like basemap tiles.'),
+      _Fact(Icons.wb_cloudy_outlined, 'Weather forecast',
+          'Only when you ask: the map centre, rounded to about 1 km, is sent to Open-Meteo.'),
       _Fact(Icons.folder_outlined, 'Projects, markers, tracks',
           'Stay on this phone. They leave it only when you export or share them yourself.'),
       _Fact(Icons.place_outlined, 'Place name on photos',
@@ -523,8 +527,9 @@ class _AboutPage extends StatelessWidget {
         ListTile(title: Text(tr('WanoMaps Viewer')), subtitle: Text('Version $kAppVersion')),
         _Header('Map data & credits'),
         _Note('© OpenStreetMap contributors · Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0) · Terrain Tiles (Mapzen, '
-            'AWS Open Data) · OpenTopoMap (CC-BY-SA) · Fire detections: NASA FIRMS (LANCE/EOSDIS) · MapLibre · '
-            'Open Sans (Apache 2.0)'),
+            'AWS Open Data) · OpenTopoMap (CC-BY-SA) · Fire detections: NASA FIRMS (LANCE/EOSDIS) · Rain: NASA GPM '
+            'IMERG via NASA GIBS · Land cover: Impact Observatory, Microsoft, Esri (CC BY 4.0) · Weather: Open-Meteo.com '
+            '(CC BY 4.0) · MapLibre · Open Sans (Apache 2.0)'),
       ]);
 }
 

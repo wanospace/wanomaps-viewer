@@ -10,6 +10,7 @@ enum DataCategory {
   rainfall('Rainfall & Climate'),
   flood('Flood & Water'),
   vegetation('Land Cover & Vegetation'),
+  imagery('Satellite Imagery'),
   drought('Drought & Soil Moisture'),
   terrain('Terrain & Peatland'),
   weather('Weather & Atmosphere'),
@@ -104,6 +105,8 @@ class LayerResult {
     this.message = '',
     this.notes = const [],
     this.bytes = 0,
+    this.tiles,
+    this.validTime,
   });
 
   final FetchStatus status;
@@ -113,6 +116,8 @@ class LayerResult {
   final String message; // user-facing reason for error
   final List<String> notes; // per-source remarks ("NOAA-21: no file"), shown in details
   final int bytes;
+  final String? tiles; // raster layers: tile URL template to draw (null = nothing to draw)
+  final DateTime? validTime; // raster layers: the time (or year start) the picture shows, UTC
 
   int get count => features.length;
 
@@ -139,5 +144,6 @@ abstract class Connector {
     required TimeWindow window,
     required bool Function() isCancelled,
     bool force = false,
+    Map<String, String> options = const {},
   });
 }

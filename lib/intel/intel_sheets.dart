@@ -9,10 +9,14 @@ import '../app/settings.dart';
 import '../app/theme.dart';
 import '../geo/geodesy.dart';
 import 'catalog.dart';
+import 'connectors/landcover.dart';
+import 'connectors/rain.dart';
+import 'connectors/weather.dart' show zoneName;
 import 'dataset.dart';
 import 'fire_style.dart';
 import 'intel_controller.dart';
 import '../app/i18n.dart';
+import 'weather_sheet.dart';
 
 // ------------------------------------------------------------------ small shared pieces
 
@@ -24,6 +28,21 @@ String ago(DateTime t) {
   if (d.inMinutes < 60) return '${d.inMinutes} min ago';
   if (d.inHours < 48) return '${d.inHours} h ago';
   return '${d.inDays} days ago';
+}
+
+/// "5 min ago" in the app language.
+String agoText(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return tr('just now');
+  if (d.inMinutes < 60) return trf('{n} min ago', {'n': d.inMinutes});
+  if (d.inHours < 48) return trf('{n} h ago', {'n': d.inHours});
+  return trf('{n} days ago', {'n': d.inDays});
+}
+
+/// Half-hour of a rain picture in the phone's time zone, e.g. "09:30–10:00 WITA".
+String rainTimeLabel(DateTime utc) {
+  final a = utc.toLocal(), b = utc.add(const Duration(minutes: 30)).toLocal();
+  return '${hhmm(a)}–${hhmm(b)} ${zoneName(a.timeZoneOffset, a.timeZoneName)}';
 }
 
 /// Small outlined tag: data kind, online/offline, etc.
@@ -56,6 +75,20 @@ Color kindColor(BuildContext context, DataKind k) {
 
 /// One line describing a layer's current state. "Empty" and "no data" read differently on purpose.
 String resultLine(LayerResult r, DatasetDef d, IntelState s) {
+  if (d.type == DataType.raster) {
+    return switch (r.status) {
+      FetchStatus.idle => tr('Not loaded'),
+      FetchStatus.loading => tr('Loading…'),
+      FetchStatus.error => trf('No data — {reason}', {'reason': tr(r.message)}),
+      _ when d.id == 'rain' && r.validTime != null => trf('Rain picture of {time} ({ago}){stale}', {
+          'time': rainTimeLabel(r.validTime!),
+          'ago': agoText(r.validTime!),
+          'stale': r.message.isEmpty ? '' : tr(' · offline copy'),
+        }),
+      _ when r.validTime != null => trf('Map of the year {year}', {'year': r.validTime!.year}),
+      _ => tr('Shown'),
+    };
+  }
   final when = r.fetchedAt == null ? '' : ' · data from ${hhmm(r.fetchedAt!)} (${ago(r.fetchedAt!)})';
   return switch (r.status) {
     FetchStatus.idle => 'Not loaded',
@@ -64,6 +97,38 @@ String resultLine(LayerResult r, DatasetDef d, IntelState s) {
     FetchStatus.empty => 'No detections in ${s.area.name} · ${s.window.label}$when',
     FetchStatus.error => 'No data — ${r.message}',
   };
+}
+
+/// Rain rate colours (mm per hour).
+class RainLegend extends StatelessWidget {
+  const RainLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          for (final (_, c) in kRainLegend) Expanded(child: Container(height: 10, color: Color(c))),
+        ]),
+        const SizedBox(height: 2),
+        Row(children: [
+          for (final (v, _) in kRainLegend) Expanded(child: Text(v, style: const TextStyle(fontSize: 11), textAlign: TextAlign.center)),
+        ]),
+        Text(tr('mm per hour · about 1 = light rain, 5–10 = heavy, 20+ = very heavy'),
+            style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ]);
+}
+
+class LandCoverLegend extends StatelessWidget {
+  const LandCoverLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 12, runSpacing: 4, children: [
+        for (final (name, c) in kLandCoverLegend)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 12, height: 12, decoration: BoxDecoration(color: Color(c), border: Border.all(color: Colors.black26))),
+            const SizedBox(width: 4),
+            Text(tr(name), style: const TextStyle(fontSize: 12)),
+          ]),
+      ]);
 }
 
 class FireLegend extends StatelessWidget {
@@ -92,7 +157,8 @@ class FireLegend extends StatelessWidget {
 // ------------------------------------------------------------------ catalogue
 
 /// The intelligence catalogue: search, filters, favourites, area and time window, activation.
-Future<void> showIntelCatalog(BuildContext context, {required void Function(String basemapId) onBasemap}) =>
+Future<void> showIntelCatalog(BuildContext context,
+        {required void Function(String basemapId) onBasemap, List<double> Function()? centre}) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -102,16 +168,17 @@ Future<void> showIntelCatalog(BuildContext context, {required void Function(Stri
         initialChildSize: 0.7,
         minChildSize: 0.35,
         maxChildSize: 0.95,
-        builder: (_, sc) => _Catalog(scroll: sc, onBasemap: onBasemap),
+        builder: (_, sc) => _Catalog(scroll: sc, onBasemap: onBasemap, centre: centre),
       ),
     );
 
 enum _Filter { all, active, favorites }
 
 class _Catalog extends ConsumerStatefulWidget {
-  const _Catalog({required this.scroll, required this.onBasemap});
+  const _Catalog({required this.scroll, required this.onBasemap, this.centre});
   final ScrollController scroll;
   final void Function(String basemapId) onBasemap;
+  final List<double> Function()? centre;
 
   @override
   ConsumerState<_Catalog> createState() => _CatalogState();
@@ -198,21 +265,23 @@ class _CatalogState extends ConsumerState<_Catalog> {
           child: Text(e.key.label.toUpperCase(),
               style: t.labelSmall?.copyWith(color: scheme.primary, letterSpacing: 1.1, fontWeight: FontWeight.w700)),
         ),
-        for (final d in e.value) _DatasetRow(def: d, active: _isActive(d, s, basemap), onBasemap: widget.onBasemap),
+        for (final d in e.value)
+          _DatasetRow(def: d, active: _isActive(d, s, basemap), onBasemap: widget.onBasemap, centre: widget.centre),
       ],
       const SizedBox(height: 16),
-      Text(tr('More datasets (rainfall, weather, flood, vegetation) are added stage by stage, each only after it '
-          'works with real provider data. Your own project layers are under the Layers button.'),
+      Text(tr('More datasets (flood, drought, peatland) are added stage by stage, each only after it works with '
+          'real provider data. Your own project layers are under the Layers button.'),
           style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
     ]);
   }
 }
 
 class _DatasetRow extends ConsumerWidget {
-  const _DatasetRow({required this.def, required this.active, required this.onBasemap});
+  const _DatasetRow({required this.def, required this.active, required this.onBasemap, this.centre});
   final DatasetDef def;
   final bool active;
   final void Function(String basemapId) onBasemap;
+  final List<double> Function()? centre;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -240,7 +309,7 @@ class _DatasetRow extends ConsumerWidget {
                   if (isMemberFeature(def.id) || (b != null && isMemberFeature(b.basemapId))) KindTag(tr('Member')),
                   Text(def.provider.split('(').first.trim(), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
                 ]),
-                if (b == null && active) ...[
+                if (b == null && active && def.id != 'weather') ...[
                   const SizedBox(height: 4),
                   Text(resultLine(r, def, s),
                       style: TextStyle(fontSize: 12, color: r.status == FetchStatus.error ? scheme.error : scheme.onSurfaceVariant)),
@@ -253,6 +322,20 @@ class _DatasetRow extends ConsumerWidget {
               icon: Icon(fav ? Icons.star : Icons.star_border, color: fav ? const Color(0xFFF59F00) : null, size: 20),
               onPressed: () => ctl.toggleFavorite(def.id),
             ),
+            if (def.id == 'weather')
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilledButton.tonal(
+                  onPressed: centre == null
+                      ? null
+                      : () {
+                          final c = centre!();
+                          showWeatherSheet(context, lon: c[0], lat: c[1]);
+                        },
+                  child: Text(tr('Forecast')),
+                ),
+              )
+            else
             Switch(
               value: active,
               onChanged: (v) async {
@@ -338,6 +421,24 @@ class _Details extends ConsumerWidget {
               ]),
               Text(resultLine(r, def, s), style: TextStyle(color: r.status == FetchStatus.error ? scheme.error : null)),
               if (def.id == 'firms') ...[const SizedBox(height: 10), const FireLegend()],
+              if (def.id == 'rain') ...[const SizedBox(height: 10), const RainLegend()],
+              if (def.id == 'landcover') ...[
+                const SizedBox(height: 10),
+                Row(children: [
+                  Text(tr('Year'), style: const TextStyle(fontSize: 12.5)),
+                  const SizedBox(width: 12),
+                  DropdownButton<int>(
+                    value: landCoverYear(s.options),
+                    isDense: true,
+                    items: [
+                      for (var y = kLandCoverLastYear; y >= kLandCoverFirstYear; y--) DropdownMenuItem(value: y, child: Text('$y')),
+                    ],
+                    onChanged: (y) => y == null ? null : ctl.setOption('landcover', 'landcover.year', '$y'),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                const LandCoverLegend(),
+              ],
               const SizedBox(height: 6),
               Row(children: [
                 Text(tr('Opacity'), style: TextStyle(fontSize: 12.5)),

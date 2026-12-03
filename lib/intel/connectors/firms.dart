@@ -139,6 +139,7 @@ class FirmsConnector implements Connector {
     required TimeWindow window,
     required bool Function() isCancelled,
     bool force = false,
+    Map<String, String> options = const {},
   }) async {
     final features = <Map<String, Object?>>[];
     final notes = <String>[];

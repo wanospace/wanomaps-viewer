@@ -9,6 +9,9 @@ import 'package:path_provider/path_provider.dart';
 
 import 'catalog.dart';
 import 'connectors/firms.dart';
+import 'connectors/landcover.dart';
+import 'connectors/rain.dart';
+import 'connectors/weather.dart';
 import 'dataset.dart';
 import 'http_cache.dart';
 
@@ -20,6 +23,7 @@ class IntelState {
     this.areaId = 'kalimantan',
     this.opacity = const {},
     this.results = const {},
+    this.options = const {},
   });
 
   final Set<String> active, favorites;
@@ -27,6 +31,7 @@ class IntelState {
   final String areaId;
   final Map<String, double> opacity;
   final Map<String, LayerResult> results;
+  final Map<String, String> options; // per-dataset choices, e.g. 'landcover.year'
 
   AreaOfInterest get area => AreaOfInterest.byId(areaId);
   double opacityOf(String id) => opacity[id] ?? 0.9;
@@ -39,6 +44,7 @@ class IntelState {
     String? areaId,
     Map<String, double>? opacity,
     Map<String, LayerResult>? results,
+    Map<String, String>? options,
   }) =>
       IntelState(
         active: active ?? this.active,
@@ -47,6 +53,7 @@ class IntelState {
         areaId: areaId ?? this.areaId,
         opacity: opacity ?? this.opacity,
         results: results ?? this.results,
+        options: options ?? this.options,
       );
 
   Map<String, Object?> toJson() => {
@@ -55,6 +62,7 @@ class IntelState {
         'window': window.name,
         'area': areaId,
         'opacity': opacity,
+        'options': options,
       };
 
   static IntelState fromJson(Map<String, dynamic> j) => IntelState(
@@ -63,6 +71,7 @@ class IntelState {
         window: TimeWindow.values.where((w) => w.name == j['window']).firstOrNull ?? TimeWindow.h24,
         areaId: j['area'] as String? ?? 'kalimantan',
         opacity: {for (final e in ((j['opacity'] as Map?) ?? const {}).entries) '${e.key}': (e.value as num).toDouble()},
+        options: {for (final e in ((j['options'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'},
       );
 }
 
@@ -96,6 +105,8 @@ class IntelController extends Notifier<IntelState> {
     final cacheDir = await getApplicationCacheDirectory();
     _cache = HttpCache(p.join(cacheDir.path, 'intel'));
     _connectors['firms'] = FirmsConnector(_cache!);
+    _connectors['rain'] = RainConnector(_cache!);
+    _connectors['landcover'] = LandCoverConnector();
     _prefs = File(p.join(support.path, 'intel.json'));
     if (_prefs!.existsSync()) {
       try {
@@ -148,6 +159,21 @@ class IntelController extends Notifier<IntelState> {
     _save();
   }
 
+  /// A dataset choice (e.g. the land cover year); the dataset is redrawn when it is on.
+  void setOption(String datasetId, String key, String value) {
+    if (state.options[key] == value) return;
+    state = state.copyWith(options: {...state.options, key: value});
+    _save();
+    if (state.active.contains(datasetId)) refresh(datasetId);
+  }
+
+  /// Forecast for one place (not a map layer). Uses the same disk cache as the layers.
+  Future<WeatherForecast> weatherAt(double lon, double lat, {bool force = false}) async {
+    final c = _cache;
+    if (c == null) throw ConnectorException('Still starting — try again in a moment.');
+    return fetchWeather(c, lon, lat, force: force);
+  }
+
   void setWindow(TimeWindow w) {
     if (w == state.window) return;
     state = state.copyWith(window: w);
@@ -176,10 +202,11 @@ class IntelController extends Notifier<IntelState> {
     bool cancelled() => _generation[id] != gen || !state.active.contains(id);
     final previous = state.resultOf(id);
     // keep showing the previous points while loading (no flicker); the status says "loading"
-    _setResult(id, LayerResult(status: FetchStatus.loading, features: previous.features, fetchedAt: previous.fetchedAt));
+    _setResult(id, LayerResult(status: FetchStatus.loading, features: previous.features, fetchedAt: previous.fetchedAt,
+        tiles: previous.tiles, validTime: previous.validTime));
     LayerResult r;
     try {
-      r = await c.fetch(area: state.area, window: state.window, isCancelled: cancelled, force: force);
+      r = await c.fetch(area: state.area, window: state.window, isCancelled: cancelled, force: force, options: state.options);
     } on ConnectorException catch (e) {
       r = LayerResult(status: FetchStatus.error, message: e.message);
     } catch (e) {

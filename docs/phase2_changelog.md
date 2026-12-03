@@ -1,5 +1,24 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.10.0 — Land cover map, rain from satellites, weather forecast
+- **Land cover 10 m** (`lib/intel/connectors/landcover.dart`): yearly Sentinel-2 land use / land cover maps by
+  Impact Observatory, Microsoft and Esri, 2017–2025, from Esri's public image service (no key). Classes water,
+  trees, flooded vegetation, crops, built area, bare ground, rangeland; year picker and legend in the layer
+  details. Data CC BY 4.0; service under Esri terms. Limitation shown: oil palm and other tree plantations are
+  classed as "Trees".
+- **Rain now** (`lib/intel/connectors/rain.dart`): NASA GPM IMERG 30-minute rain rate (Early run) as tiles from
+  NASA GIBS. The app asks GIBS for the newest published half-hour and draws exactly that one; a map pill and the
+  details show the half-hour in local time and its age (usually 4–6 h). Legend in mm/h. Labelled a satellite
+  estimate, ~10 km pixels.
+- **Weather forecast** (`lib/intel/connectors/weather.dart`, `weather_sheet.dart`): Map intelligence ▸ Weather
+  forecast ▸ "Forecast" for the map centre: model "now", next 24 hours (chance of rain, mm) and 3 days, from
+  Open-Meteo (CC BY 4.0, free API non-commercial). Position rounded to 0.01° before it is sent; missing values show
+  "—", never 0; labelled a forecast, with a pointer to BMKG for official warnings.
+- The Sentinel-2 entry is now "Satellite photo 2023" under a new **Satellite Imagery** category, so it is no longer
+  mistaken for a land cover map.
+- Raster layers are added to and removed from the live map (no map rebuild), below fire points and user drawings.
+- Privacy page and credits list the new providers. Not done: BMKG official forecast (needs a village code lookup).
+
 ## 0.9.0 — Optional membership (Google or email), place name on photos, marker picture symbols
 - **Membership** (`lib/account/`, Supabase Auth): Settings ▸ "Sign in or become a member". Free; Google
   or email + password, password reset, sign out, delete account. Without an account: at most 2 PDF +
