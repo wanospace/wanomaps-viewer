@@ -1,0 +1,108 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:test/test.dart';
+import 'package:wanomaps_viewer/map/basemaps.dart';
+import 'package:wanomaps_viewer/map/style_builder.dart';
+import 'package:wanomaps_viewer/overlays/geo_parsers.dart';
+import 'package:wanomaps_viewer/overlays/overlay_item.dart';
+import 'package:wanomaps_viewer/wmp/style_translator.dart';
+import 'package:wanomaps_viewer/wmp/wmp_manifest.dart';
+
+const kml = '''<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+ <Placemark><name>Pos 1</name><description><![CDATA[<b>Gate</b>]]></description>
+  <ExtendedData><Data name="AFD"><value>II</value></Data></ExtendedData>
+  <Point><coordinates>117.25,0.75,0</coordinates></Point></Placemark>
+ <Placemark><name>Road</name><LineString><coordinates>117.2,0.7 117.3,0.8</coordinates></LineString></Placemark>
+ <Placemark><name>Block</name><Polygon><outerBoundaryIs><LinearRing><coordinates>
+   117.1,0.6 117.2,0.6 117.2,0.7 117.1,0.6</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+ <Placemark><name>Empty</name></Placemark>
+</Document></kml>''';
+
+void main() {
+  group('geo parsers', () {
+    test('KML placemarks, attributes and notes', () {
+      final g = parseKml(kml);
+      expect(g.features, hasLength(3));
+      expect((g.features[0]['properties'] as Map)['AFD'], 'II');
+      expect((g.features[0]['properties'] as Map)['description'], 'Gate');
+      expect(g.geometryKinds, {'point', 'line', 'polygon'});
+      expect(g.notes.single, contains('1 placemark'));
+      final b = g.bbox!;
+      expect([b.west, b.south, b.east, b.north], [117.1, 0.6, 117.3, 0.8]);
+    });
+
+    test('KMZ unwraps doc.kml', () {
+      final zip = Archive()..addFile(ArchiveFile.bytes('doc.kml', utf8.encode(kml)));
+      final bytes = Uint8List.fromList(ZipEncoder().encode(zip));
+      expect(parseGeoFile('x.kmz', bytes).features, hasLength(3));
+    });
+
+    test('GPX waypoints, routes, tracks', () {
+      const gpx = '''<gpx version="1.1"><wpt lat="0.75" lon="117.25"><name>W1</name><ele>12.5</ele></wpt>
+        <rte><rtept lat="0.7" lon="117.2"/><rtept lat="0.71" lon="117.21"/></rte>
+        <trk><name>T</name><trkseg><trkpt lat="0.7" lon="117.2"/><trkpt lat="0.72" lon="117.22"/></trkseg>
+             <trkseg><trkpt lat="0.73" lon="117.23"/><trkpt lat="0.74" lon="117.24"/></trkseg></trk></gpx>''';
+      final g = parseGpx(gpx);
+      expect(g.features.map((f) => (f['geometry'] as Map)['type']), ['Point', 'LineString', 'MultiLineString']);
+      expect((g.features.first['properties'] as Map)['elevation'], 12.5);
+    });
+
+    test('GeoJSON: projected coordinates are refused with a clear message', () {
+      final fc = jsonEncode({
+        'type': 'FeatureCollection',
+        'features': [
+          {'type': 'Feature', 'properties': {}, 'geometry': {'type': 'Point', 'coordinates': [480000, 90000]}}
+        ]
+      });
+      expect(() => parseGeoJson(fc), throwsA(isA<GeoParseException>()));
+      expect(parseGeoJson('{"type":"Point","coordinates":[117,0.5]}').features, hasLength(1));
+    });
+
+    test('broken files raise GeoParseException', () {
+      expect(() => parseKml('<kml><Placemark>'), throwsA(isA<GeoParseException>()));
+      expect(() => parseGeoFile('a.kmz', Uint8List.fromList([1, 2, 3])), throwsA(isA<GeoParseException>()));
+    });
+  });
+
+  test('rule-based labels → one filtered symbol layer per rule, bold font kept', () {
+    final layer = WmpLayer(uid: 'u1', name: 'Anotasi', kind: 'vector', visible: true, geometryType: 'point', labelId: 'lab', styleId: 'st');
+    final styles = {
+      'symbols': {'s1': {'type': 'marker', 'shape': 'circle', 'size': 4, 'fill': '#000000'}},
+      'styles': {'st': {'renderer': 'single', 'symbol': 's1'}},
+      'labels': {
+        'lab': {
+          'field': 'LABEL',
+          'font_size': 10,
+          'color': '#C0392BFF',
+          'rules': [
+            {'filter': ['==', 'AFD', 'I'], 'field': 'LABEL', 'font_size': 10, 'color': '#C0392BFF', 'font_weight': 'bold'},
+            {'filter': ['==', 'AFD', 'II'], 'field': 'LABEL', 'font_size': 10, 'color': '#1F5FA8FF'},
+          ],
+        }
+      },
+    };
+    final t = translateLayerStyle(layer: layer, styles: styles, sourceId: 'src');
+    final labels = t.layers.where((l) => (l['id'] as String).contains('-label')).toList();
+    expect(labels, hasLength(2));
+    expect(labels[0]['filter'], isNotNull);
+    expect((labels[1]['paint'] as Map)['text-color'], contains('31'));
+    expect(((labels[0]['layout'] as Map)['text-font'] as List).single, contains('Bold'));
+  });
+
+  test('style: all basemaps present, only the active one visible; overlays on top; offline glyphs', () {
+    final basemaps = basemapCatalogue(const BasemapSettings());
+    final overlay = OverlayItem('/nonexistent', {'id': 'o1', 'name': 'x', 'kind': 'vector'});
+    final built = buildProjectStyle(basemaps: basemaps, activeBasemap: 's2', glyphs: 'file:///g/{fontstack}/{range}.pbf',
+        overlays: [overlay]);
+    final layers = (built.style['layers'] as List).cast<Map>();
+    final vis = {for (final l in layers.where((l) => '${l['id']}'.startsWith('basemap-'))) l['id']: (l['layout'] as Map)['visibility']};
+    expect(vis, {'basemap-osm': 'none', 'basemap-s2': 'visible'}); // esri/custom need settings
+    expect(built.style['glyphs'], startsWith('file:///'));
+    expect(basemaps.firstWhere((b) => b.id == 'esri').available, isFalse);
+    final withKey = basemapCatalogue(const BasemapSettings(esriKey: 'abc'));
+    expect(withKey.firstWhere((b) => b.id == 'esri').tiles, contains('token=abc'));
+  });
+}

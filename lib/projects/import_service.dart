@@ -230,7 +230,14 @@ Map<String, Set<String>> _styleFields(Map<String, dynamic> styles) {
     out['$id'] = fields;
   });
   (styles['labels'] as Map? ?? const {}).forEach((id, l) {
-    if (l is Map && l['field'] is String) out['$id'] = {l['field'] as String};
+    if (l is! Map) return;
+    final fields = <String>{if (l['field'] is String) l['field'] as String};
+    for (final r in (l['rules'] as List? ?? const [])) {
+      if (r is! Map) continue;
+      if (r['field'] is String) fields.add(r['field'] as String);
+      filterFields(r['filter'], fields);
+    }
+    out['$id'] = fields;
   });
   return out;
 }

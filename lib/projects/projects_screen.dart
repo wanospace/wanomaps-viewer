@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app.dart';
+import '../overlays/geo_parsers.dart' show GeoParseException;
+import '../overlays/overlay_store.dart';
+import '../pdf/pdf_reader_screen.dart';
 import 'import_service.dart';
 import 'project_library.dart';
 
@@ -20,32 +23,40 @@ String humanBytes(int n) {
   return i == 0 ? '$n B' : '${v.toStringAsFixed(1)} ${units[i]}';
 }
 
+const kOpenableExtensions = ['wmp', 'pdf', 'kml', 'kmz', 'gpx', 'geojson', 'json'];
+
 class ProjectsScreen extends ConsumerWidget {
   const ProjectsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final projects = ref.watch(projectsProvider);
+    final projects = ref.watch(projectsProvider).value ?? const <ProjectSummary>[];
+    final overlays = ref.watch(overlaysProvider).value ?? const <OverlayItem>[];
+    final mapData = overlays.where((o) => o.onMap).toList();
+    final docs = overlays.where((o) => !o.onMap).toList();
+    final t = Theme.of(context).textTheme;
+    Widget header(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
+          child: Text(text, style: t.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+        );
     return Scaffold(
-      appBar: AppBar(title: const Text('Projects')),
+      appBar: AppBar(title: const Text('Library')),
       floatingActionButton: FloatingActionButton.extended(
         shape: const StadiumBorder(),
-        onPressed: () => importFromDevice(context, ref),
+        onPressed: () => openAnyFile(context, ref),
         icon: const Icon(Icons.file_open_outlined),
-        label: const Text('Open .wmp'),
+        label: const Text('Open file'),
       ),
-      body: projects.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Library error: $e')),
-        data: (list) => list.isEmpty
-            ? const _EmptyLibrary()
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-                itemCount: list.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (_, i) => _ProjectCard(list[i]),
-              ),
-      ),
+      body: projects.isEmpty && overlays.isEmpty
+          ? const _EmptyLibrary()
+          : ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 96), children: [
+              if (projects.isNotEmpty) header('Projects'),
+              for (final s in projects) Padding(padding: const EdgeInsets.only(bottom: 8), child: _ProjectCard(s)),
+              if (mapData.isNotEmpty) header('Maps & GPS data'),
+              for (final o in mapData) _OverlayTile(o),
+              if (docs.isNotEmpty) header('Documents'),
+              for (final o in docs) _OverlayTile(o),
+            ]),
     );
   }
 }
@@ -62,13 +73,141 @@ class _EmptyLibrary extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.layers_outlined, size: 56, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 16),
-          Text('No projects yet', style: t.titleLarge),
+          Text('Nothing here yet', style: t.titleLarge),
           const SizedBox(height: 8),
-          Text('Open a .wmp file exported from WanoMaps Builder. It is checked, unpacked on this device '
-              'and works offline.', textAlign: TextAlign.center, style: t.bodyMedium),
+          Text('Open a WanoMaps project (.wmp), a PDF map or document, or GPS data (KML, KMZ, GPX, GeoJSON). '
+              'Everything is stored on this device and works offline.', textAlign: TextAlign.center, style: t.bodyMedium),
         ]),
       ),
     );
+  }
+}
+
+class _OverlayTile extends ConsumerWidget {
+  const _OverlayTile(this.o);
+  final OverlayItem o;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (icon, subtitle) = switch (o.kind) {
+      OverlayKind.vector => (Icons.place_outlined, '${o.featureCount} features · ${o.sourceFile}'),
+      OverlayKind.geopdf => (Icons.map_outlined, 'PDF map · ${o.pageCount} page(s)'),
+      OverlayKind.pdf => (Icons.picture_as_pdf_outlined, 'PDF · ${o.pageCount} page(s)'),
+    };
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+        title: Text(o.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text(subtitle),
+        onTap: () => o.onMap ? showOnMap(ref, o) : PdfReaderScreen.open(context, o.pdfPath, o.name),
+        trailing: PopupMenuButton<String>(
+          onSelected: (v) async {
+            if (v == 'map') showOnMap(ref, o);
+            if (v == 'read') PdfReaderScreen.open(context, o.pdfPath, o.name);
+            if (v == 'notes') _showNotes(context, o);
+            if (v == 'remove') await _remove(context, ref, o);
+          },
+          itemBuilder: (_) => [
+            if (o.onMap) const PopupMenuItem(value: 'map', child: Text('Show on map')),
+            if (o.kind != OverlayKind.vector) const PopupMenuItem(value: 'read', child: Text('Read document')),
+            if (o.notes.isNotEmpty) const PopupMenuItem(value: 'notes', child: Text('Import notes')),
+            const PopupMenuItem(value: 'remove', child: Text('Remove from device')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+void showOnMap(WidgetRef ref, OverlayItem o) {
+  final b = o.bbox;
+  if (b != null) ref.read(focusBoundsProvider.notifier).state = (id: o.id, bounds: [b.west, b.south, b.east, b.north]);
+  ref.read(hiddenOverlaysProvider.notifier).toggle(o.id, true);
+  ref.read(currentTabProvider.notifier).state = 0;
+}
+
+void _showNotes(BuildContext context, OverlayItem o) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+        for (final n in o.notes) ListTile(leading: const Icon(Icons.info_outline), title: Text(n)),
+      ]),
+    );
+
+Future<void> _remove(BuildContext context, WidgetRef ref, OverlayItem o) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Remove from device?'),
+      content: Text('"${o.name}" will be removed from WanoMaps. The original file is not affected.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  (await ref.read(overlayStoreProvider.future)).remove(o);
+  ref.invalidate(overlaysProvider);
+}
+
+/// One entry point for every supported file type.
+Future<void> openAnyFile(BuildContext context, WidgetRef ref) async {
+  final picked = await FilePicker.pickFiles(type: FileType.any);
+  final path = picked.isEmpty ? null : picked.single.path;
+  if (path == null || !context.mounted) return;
+  final ext = path.toLowerCase().split('.').last;
+  if (ext == 'wmp') return importFromDevice(context, ref, path);
+  if (!kOpenableExtensions.contains(ext)) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Supported: .wmp projects, PDF, KML, KMZ, GPX, GeoJSON. '
+            'Aerial photos (ECW, GeoTIFF…) go into a project with WanoMaps Builder.')));
+    return;
+  }
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => AlertDialog(content: Row(children: [
+      const CircularProgressIndicator(),
+      const SizedBox(width: 16),
+      Expanded(child: Text(ext == 'pdf' ? 'Opening the PDF…' : 'Reading the file…')),
+    ])),
+  );
+  final store = await ref.read(overlayStoreProvider.future);
+  OverlayItem? item;
+  String? error;
+  try {
+    item = ext == 'pdf' ? await store.importPdf(path) : await store.importVector(path);
+  } on GeoParseException catch (e) {
+    error = e.message;
+  } on FormatException catch (e) {
+    error = e.message;
+  } catch (e) {
+    error = 'The file could not be opened ($e).';
+  }
+  if (!context.mounted) return;
+  Navigator.of(context).pop();
+  ref.invalidate(overlaysProvider);
+  if (error != null || item == null) {
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Cannot open file'),
+        content: Text(error ?? 'Unknown error'),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+      ),
+    );
+    return;
+  }
+  final opened = item;
+  if (opened.notes.isNotEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(opened.notes.first)));
+  }
+  if (opened.onMap) {
+    showOnMap(ref, opened);
+  } else {
+    await PdfReaderScreen.open(context, opened.pdfPath, opened.name);
   }
 }
 
@@ -142,14 +281,7 @@ void openProject(WidgetRef ref, ProjectSummary s) {
   ref.read(currentTabProvider.notifier).state = 0; // Maps
 }
 
-Future<void> importFromDevice(BuildContext context, WidgetRef ref) async {
-  final picked = await FilePicker.pickFiles(type: FileType.any);
-  final path = picked.isEmpty ? null : picked.single.path;
-  if (path == null || !context.mounted) return;
-  if (!path.toLowerCase().endsWith('.wmp')) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please choose a WanoMaps project file (.wmp).')));
-    return;
-  }
+Future<void> importFromDevice(BuildContext context, WidgetRef ref, String path) async {
   final library = await ref.read(libraryProvider.future);
   if (!context.mounted) return;
   showDialog<void>(

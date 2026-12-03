@@ -1,0 +1,2 @@
+Open Sans glyphs (SDF, MapLibre format) from https://github.com/openmaptiles/fonts
+Open Sans © Google / Steve Matteson — Apache License 2.0.

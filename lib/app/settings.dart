@@ -1,0 +1,98 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../map/basemaps.dart';
+
+/// User settings, stored as one small JSON file (no extra plugin).
+class AppSettings {
+  const AppSettings({
+    this.basemap = kDefaultBasemap,
+    this.esriKey = '',
+    this.customUrl = '',
+    this.customName = '',
+    this.coordFormat = 'dd',
+  });
+
+  final String basemap, esriKey, customUrl, customName;
+  final String coordFormat; // dd | dms
+
+  BasemapSettings get basemapSettings => BasemapSettings(esriKey: esriKey, customUrl: customUrl, customName: customName);
+
+  AppSettings copyWith({String? basemap, String? esriKey, String? customUrl, String? customName, String? coordFormat}) =>
+      AppSettings(
+        basemap: basemap ?? this.basemap,
+        esriKey: esriKey ?? this.esriKey,
+        customUrl: customUrl ?? this.customUrl,
+        customName: customName ?? this.customName,
+        coordFormat: coordFormat ?? this.coordFormat,
+      );
+
+  Map<String, Object?> toJson() =>
+      {'basemap': basemap, 'esri_key': esriKey, 'custom_url': customUrl, 'custom_name': customName, 'coord_format': coordFormat};
+
+  factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
+        basemap: j['basemap'] as String? ?? kDefaultBasemap,
+        esriKey: j['esri_key'] as String? ?? '',
+        customUrl: j['custom_url'] as String? ?? '',
+        customName: j['custom_name'] as String? ?? '',
+        coordFormat: j['coord_format'] as String? ?? 'dd',
+      );
+}
+
+class SettingsNotifier extends Notifier<AppSettings> {
+  File? _file;
+
+  @override
+  AppSettings build() {
+    _load();
+    return const AppSettings();
+  }
+
+  Future<void> _load() async {
+    final dir = await getApplicationSupportDirectory();
+    _file = File(p.join(dir.path, 'settings.json'));
+    if (_file!.existsSync()) {
+      try {
+        state = AppSettings.fromJson(jsonDecode(_file!.readAsStringSync()) as Map<String, dynamic>);
+      } on FormatException {
+        // damaged settings: keep defaults
+      }
+    }
+  }
+
+  void update(AppSettings Function(AppSettings) change) {
+    state = change(state);
+    _file?.writeAsStringSync(jsonEncode(state.toJson()));
+  }
+}
+
+final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
+
+/// Label glyphs bundled with the app, copied once to app storage so labels work offline.
+/// Returns the MapLibre `glyphs` URL template (asset:// on Android, file://…/{fontstack}/{range}.pbf elsewhere).
+final glyphsProvider = FutureProvider<String>((ref) async {
+  // Android: MapLibre reads straight from the APK assets — nothing to copy, works offline.
+  if (Platform.isAndroid) return 'asset://flutter_assets/assets/glyphs/{fontstack}/{range}.pbf';
+  const fonts = ['OpenSansRegular', 'OpenSansBold'];
+  const ranges = ['0-255', '256-511', '8192-8447'];
+  const version = '1';
+  final dir = await getApplicationSupportDirectory();
+  final root = Directory(p.join(dir.path, 'glyphs'));
+  final stamp = File(p.join(root.path, 'version'));
+  if (!stamp.existsSync() || stamp.readAsStringSync() != version) {
+    for (final f in fonts) {
+      Directory(p.join(root.path, f)).createSync(recursive: true);
+      for (final r in ranges) {
+        final data = await rootBundle.load('assets/glyphs/$f/$r.pbf');
+        File(p.join(root.path, f, '$r.pbf')).writeAsBytesSync(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      }
+    }
+    stamp.writeAsStringSync(version);
+  }
+  return '${Uri.directory(root.path)}{fontstack}/{range}.pbf';
+});

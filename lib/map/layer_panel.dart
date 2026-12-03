@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../overlays/overlay_item.dart';
 import '../wmp/wmp_color.dart';
 import '../wmp/wmp_manifest.dart';
 
 /// Layer tree (top → bottom, groups as in the Builder), visibility toggles and legend swatches.
 Future<void> showLayerPanel(
   BuildContext context, {
-  required WmpManifest manifest,
+  required WmpManifest? manifest,
   required Map<String, dynamic> styles,
   required bool Function(String layerUid) visibleOf,
   required void Function(String layerUid, bool visible) onToggle,
+  List<OverlayItem> overlays = const [],
+  bool Function(String id)? overlayVisible,
+  void Function(String id, bool visible)? onOverlayToggle,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -22,7 +26,7 @@ Future<void> showLayerPanel(
         builder: (context, setState) {
           final symbols = (styles['symbols'] as Map?)?.cast<String, dynamic>() ?? const {};
           Widget layerTile(WmpLayer l, int depth) {
-            final entry = manifest.legend.where((e) => e.layerUid == l.uid).firstOrNull;
+            final entry = manifest!.legend.where((e) => e.layerUid == l.uid).firstOrNull;
             final items = entry?.items ?? const [];
             final swatch = entry?.symbolId != null ? symbols[entry!.symbolId] as Map? : null;
             return Padding(
@@ -68,18 +72,41 @@ Future<void> showLayerPanel(
                         childrenPadding: EdgeInsets.zero,
                         children: walk(g.children, depth + 1),
                       ),
-                    WmpTreeLayer t => manifest.layer(t.layerUid) == null
+                    WmpTreeLayer t => manifest!.layer(t.layerUid) == null
                         ? const SizedBox.shrink()
                         : layerTile(manifest.layer(t.layerUid)!, depth),
                   }
               ];
+          final m = manifest;
           return ListView(controller: controller, children: [
-            ListTile(
-              title: Text(manifest.legendTitle.isNotEmpty ? manifest.legendTitle : 'Layers',
-                  style: Theme.of(context).textTheme.titleLarge),
-              subtitle: Text('${manifest.layers.length} layers · top of the list is drawn on top'),
-            ),
-            ...walk(manifest.layerTree, 0),
+            if (m != null) ...[
+              ListTile(
+                title: Text(m.legendTitle.isNotEmpty ? m.legendTitle : m.projectName,
+                    style: Theme.of(context).textTheme.titleLarge),
+                subtitle: Text('${m.layers.length} layers · top of the list is drawn on top'),
+              ),
+              ...walk(m.layerTree, 0),
+            ],
+            if (overlays.isNotEmpty) ...[
+              ListTile(title: Text('My data', style: Theme.of(context).textTheme.titleMedium),
+                  subtitle: const Text('Files opened on this device')),
+              for (final o in overlays)
+                SwitchListTile(
+                  dense: true,
+                  value: overlayVisible?.call(o.id) ?? true,
+                  onChanged: (v) {
+                    onOverlayToggle?.call(o.id, v);
+                    setState(() {});
+                  },
+                  secondary: o.kind == OverlayKind.geopdf
+                      ? const Icon(Icons.picture_as_pdf_outlined, size: 20)
+                      : Icon(Icons.circle, size: 16, color: Color(parseWmpColor(o.color) ?? 0xFFE53935)),
+                  title: Text(o.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(o.kind == OverlayKind.geopdf ? 'PDF map' : '${o.featureCount} features · ${o.sourceFile}'),
+                ),
+            ],
+            if (m == null && overlays.isEmpty)
+              const ListTile(title: Text('Nothing on the map yet'), subtitle: Text('Open a project or file in Library.')),
             const SizedBox(height: 24),
           ]);
         },

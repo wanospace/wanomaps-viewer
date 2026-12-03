@@ -72,7 +72,17 @@ StyleTranslation translateLayerStyle({
   }
   final label = labels[layer.labelId] as Map?;
   if (label != null) {
-    out.layers.add(_labelLayer('wmp-${layer.uid}-label', sourceId, sourceLayer, label.cast<String, dynamic>(), layer));
+    final rules = (label['rules'] as List?)?.whereType<Map>().toList();
+    if (rules == null || rules.isEmpty) {
+      out.layers.add(_labelLayer('wmp-${layer.uid}-label', sourceId, sourceLayer, label.cast<String, dynamic>(), layer));
+    } else {
+      // Rule-based labels: one symbol layer per rule, each with its own filter (all matching rules draw).
+      for (final (i, r) in rules.indexed) {
+        final l = _labelLayer('wmp-${layer.uid}-label-$i', sourceId, sourceLayer, r.cast<String, dynamic>(), layer);
+        if (r['filter'] != null) l['filter'] = translateFilter(r['filter']);
+        out.layers.add(l);
+      }
+    }
   }
   return out;
 }
@@ -207,7 +217,8 @@ void _symbolLayers(String id, Map<String, Object?> base, Map<String, dynamic> sy
             'circle-stroke-width': num_(sym['stroke_width'], 0),
           },
         });
-        if (size < 1.5) {
+        // a hidden marker under labels is the usual QGIS annotation layer — not worth a note
+        if (size < 1.5 && layer.labelId == null) {
           out.notes.add("Layer '${layer.name}': point symbol is almost invisible (${size.toStringAsFixed(2)} px).");
         }
       } else {
@@ -248,6 +259,7 @@ Map<String, Object?> _labelLayer(String id, String sourceId, String? sourceLayer
       'text-field': ['to-string', ['coalesce', ['get', label['field']], '']],
       'text-size': (label['font_size'] as num?)?.toDouble() ?? 12,
       'symbol-placement': label['placement'] == 'line' ? 'line' : 'point',
+      'text-font': [label['font_weight'] == 'bold' ? 'Open Sans Bold' : 'Open Sans Regular'],
     },
     'paint': {
       'text-color': wmpColorToRgba(label['color']) ?? '#111111',
