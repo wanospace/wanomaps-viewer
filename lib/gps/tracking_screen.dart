@@ -1,0 +1,286 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app/app.dart';
+import '../geo/geodesy.dart';
+import '../map/map_target.dart';
+import '../userdata/annotation.dart';
+import '../userdata/export_ui.dart';
+import '../userdata/providers.dart';
+import '../userdata/track.dart';
+import 'location.dart';
+import 'recorder.dart';
+
+String _date(DateTime? t) {
+  if (t == null) return '';
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
+}
+
+/// GPS status, track recording (real fixes only) and the saved-track history.
+class TrackingScreen extends ConsumerStatefulWidget {
+  const TrackingScreen({super.key});
+
+  @override
+  ConsumerState<TrackingScreen> createState() => _TrackingScreenState();
+}
+
+class _TrackingScreenState extends ConsumerState<TrackingScreen> {
+  Timer? _tick; // refreshes the elapsed time while recording
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    final now = DateTime.now();
+    final name = 'Track ${_date(now)}';
+    final err = await ref.read(recorderProvider.notifier).start(name);
+    if (!mounted) return;
+    if (err != null) {
+      final g = ref.read(locationProvider);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        persist: false,
+        content: Text(err),
+        action: g.status == GpsStatus.deniedForever || g.status == GpsStatus.serviceDisabled
+            ? SnackBarAction(label: 'Settings', onPressed: ref.read(locationProvider.notifier).openSettings)
+            : null,
+      ));
+    }
+  }
+
+  Future<void> _stop() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Stop and save the track?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep recording')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Stop & save')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final t = await ref.read(recorderProvider.notifier).stop();
+    if (!mounted) return;
+    if (t == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Track discarded: fewer than 2 GPS points were recorded.')));
+    } else {
+      ref.read(visibleTracksProvider.notifier).set(t.id, true);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved "${t.name}"')));
+    }
+  }
+
+  void _showOnMap(Track t) {
+    final f = t.toFeature();
+    if (f == null) return;
+    ref.read(visibleTracksProvider.notifier).set(t.id, true);
+    ref.read(mapTargetProvider.notifier).state = MapTarget(bounds: geometryBounds(f['geometry'] as Map<String, Object?>)!);
+    ref.read(currentTabProvider.notifier).state = 0;
+  }
+
+  Future<void> _rename(Track t) async {
+    final c = TextEditingController(text: t.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Rename track'),
+        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(border: OutlineInputBorder())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    (await ref.read(trackStoreProvider.future)).rename(t, name);
+    ref.read(tracksVersionProvider.notifier).bump();
+  }
+
+  Future<void> _delete(Track t) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('Delete "${t.name}"?'),
+        content: const Text('The track and its GPS points are removed from this phone. This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    ref.read(visibleTracksProvider.notifier).set(t.id, false);
+    (await ref.read(trackStoreProvider.future)).delete(t);
+    ref.read(tracksVersionProvider.notifier).bump();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gps = ref.watch(locationProvider);
+    final rec = ref.watch(recorderProvider);
+    final tracks = ref.watch(tracksProvider).value ?? const <Track>[];
+    final visible = ref.watch(visibleTracksProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    if (rec.status != RecStatus.idle && _tick == null) {
+      _tick = Timer.periodic(const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
+    } else if (rec.status == RecStatus.idle && _tick != null) {
+      _tick!.cancel();
+      _tick = null;
+    }
+    final stats = rec.stats;
+    final elapsed = rec.track?.start == null ? Duration.zero : DateTime.now().difference(rec.track!.start!);
+    Widget stat(String k, String v) => Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(v, style: t.titleMedium),
+            Text(k, style: t.bodySmall),
+          ]),
+        );
+    return Scaffold(
+      appBar: AppBar(title: const Text('Tracking'), actions: [
+        if (tracks.isNotEmpty)
+          IconButton(
+            tooltip: 'Export all tracks',
+            icon: const Icon(Icons.ios_share),
+            onPressed: () => exportUserData(context, tracks: tracks, baseName: 'WanoMaps tracks'),
+          ),
+      ]),
+      body: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 24), children: [
+        Card(
+          child: ListTile(
+            leading: Icon(
+              gps.hasFix ? Icons.gps_fixed : (gps.status == GpsStatus.off ? Icons.gps_not_fixed : Icons.gps_off),
+              color: gps.hasFix ? Colors.green.shade700 : (gps.status == GpsStatus.off ? null : scheme.error),
+            ),
+            title: Text(gps.hasFix ? 'GPS active · accuracy ±${gps.position!.accuracy.round()} m' : gps.statusText),
+            subtitle: Text(gps.position == null
+                ? 'Uses the phone\'s GPS (no simulated positions).'
+                : '${formatCoord(gps.position!.latitude, true, false)}, ${formatCoord(gps.position!.longitude, false, false)}'
+                    '${gps.position!.altitude != 0 ? ' · alt ${gps.position!.altitude.round()} m' : ''}'
+                    '${gps.heading != null ? ' · heading ${gps.heading!.round()}°' : ''}'),
+            trailing: gps.status == GpsStatus.off
+                ? TextButton(onPressed: () => ref.read(locationProvider.notifier).start(), child: const Text('Turn on'))
+                : (gps.status == GpsStatus.denied || gps.status == GpsStatus.deniedForever || gps.status == GpsStatus.serviceDisabled)
+                    ? TextButton(onPressed: ref.read(locationProvider.notifier).openSettings, child: const Text('Settings'))
+                    : null,
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (rec.status == RecStatus.recording) const Icon(Icons.fiber_manual_record, color: Color(0xFFD81B60), size: 16),
+                if (rec.status == RecStatus.paused) const Icon(Icons.pause, size: 16),
+                if (rec.status != RecStatus.idle) const SizedBox(width: 6),
+                Expanded(
+                    child: Text(
+                        switch (rec.status) {
+                          RecStatus.idle => 'Record a track',
+                          RecStatus.recording => 'Recording · ${rec.track?.name ?? ''}',
+                          RecStatus.paused => 'Paused · ${rec.track?.name ?? ''}',
+                        },
+                        style: t.titleMedium)),
+              ]),
+              if (rec.status == RecStatus.idle)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                      'Keeps recording with the screen locked (a notification shows while recording). '
+                      'Fixes worse than ±${TrackRecorder.maxAccuracy.round()} m are skipped. '
+                      'Battery: GPS uses noticeably more power — stop the track when done.',
+                      style: t.bodySmall),
+                ),
+              if (rec.status != RecStatus.idle) ...[
+                const SizedBox(height: 12),
+                Row(children: [
+                  stat('Distance', formatDistance(stats.meters)),
+                  stat('Elapsed', formatDuration(elapsed)),
+                  stat('Moving', formatDuration(stats.moving)),
+                ]),
+                const SizedBox(height: 10),
+                Row(children: [
+                  stat('Avg speed', formatSpeed(stats.avgSpeed)),
+                  stat('Max speed', formatSpeed(stats.maxSpeed)),
+                  stat('Points', '${rec.points.length}${rec.rejected > 0 ? ' (+${rec.rejected} skipped)' : ''}'),
+                ]),
+              ],
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                if (rec.status == RecStatus.idle)
+                  FilledButton.icon(onPressed: _start, icon: const Icon(Icons.fiber_manual_record), label: const Text('Start recording')),
+                if (rec.status == RecStatus.recording)
+                  FilledButton.tonalIcon(onPressed: ref.read(recorderProvider.notifier).pause, icon: const Icon(Icons.pause), label: const Text('Pause')),
+                if (rec.status == RecStatus.paused)
+                  FilledButton.tonalIcon(onPressed: ref.read(recorderProvider.notifier).resume, icon: const Icon(Icons.play_arrow), label: const Text('Resume')),
+                if (rec.status != RecStatus.idle) ...[
+                  FilledButton.icon(onPressed: _stop, icon: const Icon(Icons.stop), label: const Text('Stop & save')),
+                  OutlinedButton.icon(
+                    onPressed: () => ref.read(currentTabProvider.notifier).state = 0,
+                    icon: const Icon(Icons.map_outlined),
+                    label: const Text('Map'),
+                  ),
+                ],
+              ]),
+            ]),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
+          child: Text('Saved tracks', style: t.titleSmall?.copyWith(color: scheme.primary)),
+        ),
+        if (tracks.isEmpty)
+          const ListTile(leading: Icon(Icons.route_outlined), title: Text('No tracks yet'), subtitle: Text('Recorded tracks are stored on this phone.')),
+        for (final tr in tracks)
+          Card(
+            child: ListTile(
+              leading: Checkbox(
+                value: visible.contains(tr.id),
+                onChanged: (v) => ref.read(visibleTracksProvider.notifier).set(tr.id, v ?? false),
+              ),
+              title: Text(tr.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${formatDistance(tr.meters)} · ${formatDuration(tr.moving)} moving · '
+                  'avg ${formatSpeed(tr.avgSpeed)} · ${tr.pointCount} pts\n${_date(tr.start)}'),
+              isThreeLine: true,
+              onTap: () => _showOnMap(tr),
+              trailing: PopupMenuButton<String>(
+                onSelected: (v) {
+                  switch (v) {
+                    case 'map':
+                      _showOnMap(tr);
+                    case 'rename':
+                      _rename(tr);
+                    case 'export':
+                      exportUserData(context, tracks: [tr], baseName: tr.name);
+                    case 'delete':
+                      _delete(tr);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'map', child: Text('Show on map')),
+                  PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  PopupMenuItem(value: 'export', child: Text('Export (GPX, KML, KMZ, GeoJSON)')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Consumer(builder: (context, ref, _) {
+          final anns = ref.watch(annotationsProvider);
+          return ListTile(
+            leading: const Icon(Icons.ios_share),
+            title: const Text('Export markers & drawings'),
+            subtitle: Text('${anns.length} item(s) in the current project · ${anns.where((a) => a.kind == AnnotationKind.marker).length} marker(s)'),
+            onTap: () => exportUserData(context, annotations: anns, baseName: 'WanoMaps markers'),
+          );
+        }),
+      ]),
+    );
+  }
+}

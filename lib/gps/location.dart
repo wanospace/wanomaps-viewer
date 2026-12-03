@@ -1,0 +1,134 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
+
+/// Real device location through the platform's fused provider (no simulated positions).
+enum GpsStatus { off, starting, active, serviceDisabled, denied, deniedForever, error }
+
+class GpsState {
+  const GpsState({this.status = GpsStatus.off, this.position, this.message = '', this.background = false});
+  final GpsStatus status;
+  final Position? position;
+  final String message;
+  final bool background; // foreground-service notification active (keeps running when locked)
+
+  bool get hasFix => position != null && status == GpsStatus.active;
+
+  /// Heading only when moving: the platform's course is meaningless while standing still.
+  double? get heading {
+    final p = position;
+    if (p == null || p.heading < 0 || p.speed < 0.7) return null;
+    return p.heading;
+  }
+
+  String get statusText => switch (status) {
+        GpsStatus.off => 'GPS off',
+        GpsStatus.starting => 'Waiting for GPS…',
+        GpsStatus.active => position == null ? 'Waiting for GPS fix…' : '±${position!.accuracy.round()} m',
+        GpsStatus.serviceDisabled => 'Location is turned off on this device',
+        GpsStatus.denied => 'Location permission denied',
+        GpsStatus.deniedForever => 'Location permission blocked — allow it in Android settings',
+        GpsStatus.error => message.isEmpty ? 'GPS error' : message,
+      };
+
+  GpsState copyWith({GpsStatus? status, Position? position, String? message, bool? background}) => GpsState(
+        status: status ?? this.status,
+        position: position ?? this.position,
+        message: message ?? this.message,
+        background: background ?? this.background,
+      );
+}
+
+class LocationController extends Notifier<GpsState> {
+  StreamSubscription<Position>? _sub;
+  StreamSubscription<ServiceStatus>? _serviceSub;
+
+  @override
+  GpsState build() {
+    ref.onDispose(() {
+      _sub?.cancel();
+      _serviceSub?.cancel();
+    });
+    return const GpsState();
+  }
+
+  /// Ask for permission if needed and start the position stream. Returns true when running.
+  Future<bool> start({bool background = false}) async {
+    if (state.status == GpsStatus.active && state.background == background && _sub != null) return true;
+    state = state.copyWith(status: GpsStatus.starting);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        state = state.copyWith(status: GpsStatus.serviceDisabled);
+        _watchService();
+        return false;
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied) {
+        state = state.copyWith(status: GpsStatus.denied);
+        return false;
+      }
+      if (perm == LocationPermission.deniedForever) {
+        state = state.copyWith(status: GpsStatus.deniedForever);
+        return false;
+      }
+      await _sub?.cancel();
+      final settings = AndroidSettings(
+        accuracy: LocationAccuracy.best,
+        distanceFilter: 0,
+        intervalDuration: const Duration(seconds: 1),
+        // With a foreground-service notification Android keeps delivering fixes while the screen
+        // is locked or the app is in the background — needed for tracking, not for plain viewing.
+        foregroundNotificationConfig: background
+            ? const ForegroundNotificationConfig(
+                notificationTitle: 'WanoMaps is recording a track',
+                notificationText: 'GPS stays on while recording. Stop the track in WanoMaps to end it.',
+                notificationChannelName: 'Track recording',
+                enableWakeLock: true,
+                setOngoing: true,
+              )
+            : null,
+      );
+      _sub = Geolocator.getPositionStream(locationSettings: settings).listen(
+        (p) => state = GpsState(status: GpsStatus.active, position: p, background: background),
+        onError: (Object e) => state = state.copyWith(
+          status: e is LocationServiceDisabledException ? GpsStatus.serviceDisabled : GpsStatus.error,
+          message: '$e',
+        ),
+      );
+      state = GpsState(status: GpsStatus.active, position: state.position, background: background);
+      _watchService();
+      return true;
+    } catch (e) {
+      state = state.copyWith(status: GpsStatus.error, message: '$e');
+      return false;
+    }
+  }
+
+  void _watchService() {
+    _serviceSub ??= Geolocator.getServiceStatusStream().listen((s) {
+      if (s == ServiceStatus.disabled) {
+        state = state.copyWith(status: GpsStatus.serviceDisabled);
+      } else if (state.status == GpsStatus.serviceDisabled) {
+        start(background: state.background);
+      }
+    });
+  }
+
+  Future<void> stop() async {
+    await _sub?.cancel();
+    _sub = null;
+    state = GpsState(position: state.position);
+  }
+
+  Future<void> openSettings() async {
+    if (state.status == GpsStatus.serviceDisabled) {
+      await Geolocator.openLocationSettings();
+    } else {
+      await Geolocator.openAppSettings();
+    }
+  }
+}
+
+final locationProvider = NotifierProvider<LocationController, GpsState>(LocationController.new);

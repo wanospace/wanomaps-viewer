@@ -1,8 +1,8 @@
 # Feature status
 
-Legend: **Not started** · **In progress** · **Implemented** (code exists, compiles) · **Tested** (automated tests pass) · **Verified** (checked on a real device with real data)
+Legend: **Not started** · **In progress** · **Implemented** (code exists, compiles) · **Tested** (automated tests pass) · **Verified** (checked on a real device with real data). "Verified (emulator)" = checked by hand on the Android 15 emulator; GPS there comes from `adb emu geo fix`, so field behaviour on a real phone is **still to be checked by the owner**
 
-Last update: 2026-12-03 (v0.2.0) — Flutter 3.50.1 / Dart 3.14, Android SDK 36. Emulator check on Android 15 (x86_64, **GPU host** — the software renderer SwiftShader draws no map text at all, not even MapLibre's own demo style) with the owner's real package re-exported by Builder 0.7.0.
+Last update: 2026-12-03 (v0.3.0, Phase 2 — see `docs/phase2_changelog.md`). Earlier: v0.2.0 — Flutter 3.50.1 / Dart 3.14, Android SDK 36. Emulator check on Android 15 (x86_64, **GPU host** — the software renderer SwiftShader draws no map text at all, not even MapLibre's own demo style) with the owner's real package re-exported by Builder 0.7.0.
 
 Fixed in 0.2.0: Anotasi labels (Builder 0.7.0 exports rule-based labels; Viewer draws one label layer per rule with offline glyphs). Remaining gaps: feature sheet title falls back to the layer name when no title field is set in the Builder; KML GroundOverlay images and LGIDict-style GeoPDFs are not placed yet.
 
@@ -30,10 +30,21 @@ Fixed in 0.2.0: Anotasi labels (Builder 0.7.0 exports rule-based labels; Viewer 
 | Map | Offline raster tilesets (`mbtiles://`) | Verified (emulator) | raster.wmp fixture (DEM tiles z12–14) drawn over satellite; this is the path ECW/GeoTIFF aerial photos take (Builder tiles them on export) |
 | Layers | Layer panel: groups, visibility, legend swatches incl. categories | Verified (emulator) | toggling SK_Kawasan off/on works; `lib/map/layer_panel.dart` |
 | Attributes | Feature sheet: roles, aliases, field order, hidden fields, linked documents (open with system viewer) | Verified (emulator) | identify on SK_Kawasan shows all attributes; documents not yet tested (package has none linked); `lib/map/feature_sheet.dart` |
-| GPS / Tracking | Location, tracks, background | Not started | Tracking tab states this explicitly |
-| Annotations / Measurement | Mark, draw, measure | Not started | |
-| PDF | In-app PDF reader (pinch zoom, page counter) | Verified (emulator) | plain.pdf; `lib/pdf/pdf_reader_screen.dart` |
-| PDF | GeoPDF (ISO 32000 /VP /Measure /GEO) placed on the map; map frame rendered once to ≤4096 px JPEG | Verified (emulator) | geo_layout.pdf (QGIS-style layout) at the right place; `lib/pdf/geopdf.dart`, `test/unit/geopdf_test.dart` |
-| Settings | ArcGIS key, custom basemap, DMS coordinates, storage used, attributions | Verified (emulator) | `lib/app/settings_screen.dart` |
-| Search / Routing | Geocoding, project search UI, routing | Not started | `GpkgReader.search` exists (no UI yet) |
-| Export | GPX / KML / KMZ / GeoJSON | Not started | |
+| Map (P2-A) | Basemap selector grouped Online/Offline with attributions; Terrain (hillshade) and Topographic added | Verified (emulator) | Terrain hillshade renders; Topographic/Esri not checked by hand |
+| Map (P2-A) | Own compass (reset north), scale bar, DD/DMS centre coordinates (copy), attribution line + credits | Verified (emulator) | |
+| Map (P2-A) | Status badges: Loading map, Offline, Offline basemap, GPS, REC | Verified (emulator) | Offline = tile host does not answer an HTTP HEAD twice in a row (30 s check); airplane-mode case not checked by hand |
+| Map (P2-A) | Offline raster MBTiles basemap (import from Library, select, remove) | Implemented | code + style test; import not checked by hand (no MBTiles basemap file on the emulator) |
+| Markers (P2-B) | Centre crosshair, Add Marker at Center, category/symbol/colour/notes, timestamps | Verified (emulator) | |
+| Markers (P2-B) | Details: copy coords, distance/bearing from GPS, edit, move to centre, navigate (`geo:`), export, delete | Verified (emulator) | navigate hands off to an external app — not checked (no maps app on the emulator) |
+| Markers (P2-B) | Per-project storage outside the WMP, atomic writes | Tested | `test/unit/userdata_test.dart` |
+| Layers (P2-C) | "Created in WanoMaps" section (markers & drawings, tracks) | Implemented | |
+| Identify (P2-C) | Yellow highlight with full-precision GeoPackage geometry | Verified (emulator) | SK_Kawasan |
+| Measure (P2-D) | Distance / area, geodesic, segment labels, vertex select/move/delete, undo, save | Verified (emulator) + Tested | `test/unit/tools_test.dart`; area 7.56 ha → move vertex → 3.81 ha |
+| Draw (P2-D) | Point / line / polygon with style, Edit shape | Tested | shares the measure tool code; line/polygon drawing not separately checked by hand |
+| GPS (P2-E) | Real GPS, permission states, accuracy circle, heading, follow, zoom on first fix | Verified (emulator) | real phone: owner to check |
+| Tracking (P2-E) | Record/pause/stop, live stats, foreground service, screen off, history, rename, delete | Verified (emulator) | points kept arriving with the screen off (13 → 30); long sessions and battery saver on a real phone: owner to check |
+| PDF (P2-F) | Reader + GeoPDF | Verified (emulator) | unchanged from 0.2.0 |
+| Search (P2-G) | Coordinates, markers, layers, GeoPackage attributes (offline); places via Nominatim (online, on submit only) | Verified (emulator) | "Monas Jakarta" → Monumen Nasional, fly-to + highlight |
+| Routing (P2-G) | Valhalla (FOSSGIS) walking/driving, distance, ETA, steps; labelled Online only | Verified (emulator) | GPS → Monas: 2.92 km, 38 min walking, line drawn. Public demo server, fair use; no offline routing |
+| Export (P2-H) | GPX / KML / KMZ / GeoJSON via Save dialog (per item or all) | Verified (emulator) | GPX track (33 trkpt) saved to Downloads; KML/KMZ/GeoJSON covered by unit tests only |
+| Projects | Open .wmp from other apps (Android intent filter) | Not started | still open |

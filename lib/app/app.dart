@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import '../map/map_screen.dart';
 import '../projects/projects_screen.dart';
-import 'not_implemented_screen.dart';
+import '../gps/tracking_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 
@@ -33,8 +33,7 @@ class _Shell extends ConsumerWidget {
       body: IndexedStack(index: tab, children: const [
         MapScreen(),
         ProjectsScreen(),
-        NotImplementedScreen(title: 'Tracking', milestone: 'Milestone 5 (field tools)',
-            features: ['GPS location & accuracy', 'Track recording (background)', 'Track history', 'GPX / KML export']),
+        TrackingScreen(),
         SettingsScreen(),
       ]),
       bottomNavigationBar: NavigationBar(

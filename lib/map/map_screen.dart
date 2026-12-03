@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -5,26 +6,46 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' hide Annotation;
 import 'package:path/path.dart' as p;
 
 import '../app/app.dart';
 import '../app/settings.dart';
+import '../geo/geodesy.dart';
+import '../gps/location.dart';
+import '../gps/recorder.dart';
+import '../online/online.dart';
 import '../overlays/overlay_store.dart';
 import '../projects/import_service.dart';
 import '../projects/project_library.dart';
+import '../userdata/annotation.dart';
+import '../userdata/annotation_sheets.dart';
+import '../userdata/providers.dart';
+import '../userdata/track.dart';
+import '../wmp/gpkg_reader.dart';
 import '../wmp/style_translator.dart';
 import '../wmp/wmp_color.dart';
 import '../wmp/wmp_manifest.dart';
 import 'basemaps.dart';
 import 'feature_sheet.dart';
 import 'layer_panel.dart';
+import 'map_hud.dart';
+import 'map_images.dart';
+import 'map_target.dart';
+import 'offline_basemaps.dart';
+import 'route_panel.dart';
+import 'search_sheet.dart';
 import 'style_builder.dart';
+import 'tools.dart';
 
 /// Per-session layer visibility overrides: wmp layer uid → visible.
 final visibilityProvider = StateProvider<Map<String, bool>>((ref) => {});
+
+/// Session switch for the user's markers & drawings layer.
+final annotationsVisibleProvider = StateProvider<bool>((ref) => true);
 
 class MapScreen extends ConsumerWidget {
   const MapScreen({super.key});
@@ -34,28 +55,39 @@ class MapScreen extends ConsumerWidget {
     final project = ref.watch(openProjectProvider);
     final glyphs = ref.watch(glyphsProvider).value;
     final overlays = ref.watch(overlaysProvider).value ?? const <OverlayItem>[];
+    final offline = ref.watch(offlineBasemapsProvider).value ?? const <OfflineBasemap>[];
     final settings = ref.watch(settingsProvider);
     if (glyphs == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    // The map is only re-created when its content changes (project, imported files, basemap keys) —
-    // switching basemap or toggling layers is done on the live map.
+    // The map is only re-created when its content changes (project, imported files, basemap
+    // sources) — switching basemap, toggling layers and all user data are updated on the live map.
     final key = [
       project?.uid ?? '-',
       for (final o in overlays) o.id,
+      for (final o in offline) o.id,
       settings.esriKey.hashCode,
       settings.customUrl.hashCode,
     ].join('|');
-    return _MapView(key: ValueKey(key), project: project, overlays: overlays, glyphs: glyphs);
+    return _MapView(
+      key: ValueKey(key),
+      project: project,
+      overlays: overlays,
+      glyphs: glyphs,
+      basemapSettings: settings.basemapSettingsWith(offline),
+    );
   }
 }
 
 /// Projects whose styling notes were already announced this session.
 final _notesShown = <String>{};
 
+enum _Panel { toolbar, tool, route }
+
 class _MapView extends ConsumerStatefulWidget {
-  const _MapView({super.key, required this.project, required this.overlays, required this.glyphs});
+  const _MapView({super.key, required this.project, required this.overlays, required this.glyphs, required this.basemapSettings});
   final ProjectSummary? project;
   final List<OverlayItem> overlays;
   final String glyphs;
+  final BasemapSettings basemapSettings;
 
   @override
   ConsumerState<_MapView> createState() => _MapViewState();
@@ -68,7 +100,19 @@ class _MapViewState extends ConsumerState<_MapView> {
   late final String styleString;
   late final List<BasemapDef> basemaps;
   MapLibreMapController? controller;
-  final coords = ValueNotifier<String>('');
+  bool _ready = false;
+
+  final camera = ValueNotifier(const CameraState());
+  final loading = ValueNotifier(true);
+  final online = ValueNotifier<bool?>(null);
+  final tool = ToolController();
+  final route = RouteController();
+  _Panel panel = _Panel.toolbar;
+  bool follow = false;
+  Timer? _onlineTimer;
+  int _onlineFails = 0;
+  bool _zoomOnFix = false; // first fix after pressing My location zooms in
+  final _images = <String>{};
 
   @override
   void initState() {
@@ -79,7 +123,7 @@ class _MapViewState extends ConsumerState<_MapView> {
       styles = loadStyles(project.dir);
     }
     final settings = ref.read(settingsProvider);
-    basemaps = basemapCatalogue(settings.basemapSettings);
+    basemaps = basemapCatalogue(widget.basemapSettings);
     built = buildProjectStyle(
       projectDir: project?.dir,
       manifest: manifest,
@@ -92,12 +136,43 @@ class _MapViewState extends ConsumerState<_MapView> {
       visibilityOverrides: ref.read(visibilityProvider),
     );
     styleString = jsonEncode(built.style); // encoded once, not on every rebuild
+    tool.addListener(_pushTool);
+    route.addListener(_pushRoute);
+    _onlineTimer = Timer.periodic(const Duration(seconds: 30), (_) => _checkOnline());
+    _checkOnline();
   }
 
   @override
   void dispose() {
-    coords.dispose();
+    _onlineTimer?.cancel();
+    _loadingTimer?.cancel();
+    camera.dispose();
+    loading.dispose();
+    online.dispose();
+    tool.dispose();
+    route.dispose();
     super.dispose();
+  }
+
+  BasemapDef? get _activeBasemap {
+    final id = ref.read(settingsProvider).basemap;
+    return basemaps.where((b) => b.id == id).firstOrNull;
+  }
+
+  List<double> get _center => [camera.value.lon, camera.value.lat];
+
+  /// Online indicator: DNS lookup of the active basemap's tile host (MapLibre reports no tile
+  /// errors to Flutter). Offline basemaps / "None" need no network: no badge.
+  Future<void> _checkOnline() async {
+    final host = _activeBasemap?.host;
+    if (host == null) {
+      online.value = null;
+      return;
+    }
+    final ok = await hostReachable(host);
+    _onlineFails = ok ? 0 : _onlineFails + 1;
+    // one failed probe can be a hiccup: report offline after two in a row
+    if (mounted) online.value = ok || _onlineFails < 2;
   }
 
   LatLngBounds? get _bounds {
@@ -115,18 +190,28 @@ class _MapViewState extends ConsumerState<_MapView> {
     return LatLngBounds(southwest: LatLng(e.south, e.west), northeast: LatLng(e.north, e.east));
   }
 
+  // ------------------------------------------------------------------ style & sources
+
   Future<void> _onStyleLoaded() async {
     final c = controller;
     if (c == null) return;
     for (final img in built.images) {
-      final bytes = await _markerPng(img);
+      final bytes = await _wmpMarkerPng(img);
       if (bytes != null) await c.addImage(img.id, bytes);
     }
-    if (!_focusPending()) _fit();
+    await c.addImage(kGpsArrowImage, await gpsArrowPng());
+    _ready = true;
+    await _pushAnnotations();
+    await _pushTracks();
+    await _pushLive();
+    await _pushGps();
+    await _pushTool();
+    await _pushRoute();
+    if (!ref.read(annotationsVisibleProvider)) _setAnnotationsVisible(false);
+    if (!_focusPending() && !_consumeTarget()) _fit();
     // once per project per session: the map is rebuilt whenever data is added or the basemap key changes
     if (built.notes.isNotEmpty && mounted && _notesShown.add(widget.project?.uid ?? '')) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        // Snackbars with an action persist by default; this one must not cover the map controls.
         persist: false,
         duration: const Duration(seconds: 5),
         content: Text('${built.notes.length} styling note(s)'),
@@ -134,6 +219,103 @@ class _MapViewState extends ConsumerState<_MapView> {
       ));
     }
   }
+
+  Future<void> _setSource(String id, Map<String, Object?> fc) async {
+    if (!_ready || controller == null) return;
+    try {
+      await controller!.setGeoJsonSource(id, fc);
+    } catch (_) {
+      // map disposed while updating
+    }
+  }
+
+  Future<void> _pushAnnotations() async {
+    final items = ref.read(annotationsProvider);
+    final c = controller;
+    if (!_ready || c == null) return;
+    for (final a in items.where((a) => a.geometryType == 'Point')) {
+      final id = markerImageId(a.symbol, a.color);
+      if (_images.add(id)) await c.addImage(id, await userMarkerPng(a.symbol, a.color));
+    }
+    await _setSource(UserSource.annotations, featureCollection(items.map((a) => a.toFeature())));
+  }
+
+  Future<void> _pushTracks() async {
+    final visible = ref.read(visibleTracksProvider);
+    final tracks = ref.read(tracksProvider).value ?? const <Track>[];
+    final f = <Map<String, Object?>>[];
+    for (final t in tracks.where((t) => visible.contains(t.id))) {
+      final feat = t.toFeature();
+      if (feat != null) f.add(feat);
+    }
+    await _setSource(UserSource.tracks, featureCollection(f));
+  }
+
+  Future<void> _pushLive() async {
+    final r = ref.read(recorderProvider);
+    final feat = r.track?.toFeature(r.points);
+    await _setSource(UserSource.live, featureCollection([if (feat != null) feat]));
+  }
+
+  Future<void> _pushGps() async {
+    final g = ref.read(locationProvider);
+    final pos = g.position;
+    if (pos == null || g.status == GpsStatus.off) {
+      await _setSource(UserSource.gps, featureCollection(const []));
+      return;
+    }
+    final lat = pos.latitude, lon = pos.longitude, r = pos.accuracy;
+    final ring = [
+      for (var i = 0; i <= 48; i++)
+        [
+          lon + r / (111320 * math.cos(lat * math.pi / 180)) * math.cos(i * math.pi / 24),
+          lat + r / 110540 * math.sin(i * math.pi / 24),
+        ]
+    ];
+    await _setSource(
+        UserSource.gps,
+        featureCollection([
+          if (r > 0)
+            {
+              'type': 'Feature',
+              'properties': {},
+              'geometry': {'type': 'Polygon', 'coordinates': [ring]},
+            },
+          {
+            'type': 'Feature',
+            'properties': {if (g.heading != null) 'heading': g.heading},
+            'geometry': {'type': 'Point', 'coordinates': [lon, lat]},
+          },
+        ]));
+    if (follow && controller != null) {
+      final u = _zoomOnFix && camera.value.zoom < 15 ? CameraUpdate.newLatLngZoom(LatLng(lat, lon), 16) : CameraUpdate.newLatLng(LatLng(lat, lon));
+      _zoomOnFix = false;
+      controller!.animateCamera(u, duration: const Duration(milliseconds: 400));
+    }
+  }
+
+  Future<void> _pushTool() async {
+    await _setSource(UserSource.tool, tool.toolFeatures());
+    await _setSource(UserSource.toolVertices, tool.vertexFeatures());
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pushRoute() async {
+    await _setSource(UserSource.route, route.features());
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _highlight(Map<String, Object?>? geometry) =>
+      _setSource(UserSource.selection, featureCollection([if (geometry != null) {'type': 'Feature', 'properties': {}, 'geometry': geometry}]));
+
+  void _setAnnotationsVisible(bool v) {
+    ref.read(annotationsVisibleProvider.notifier).state = v;
+    for (final id in ['u-ann-fill', 'u-ann-line', 'u-ann-point', 'u-ann-label']) {
+      controller?.setLayerVisibility(id, v);
+    }
+  }
+
+  // ------------------------------------------------------------------ camera
 
   /// Zoom to a pending focus request (a file just opened), else to the project / data.
   bool _focusPending() {
@@ -147,6 +329,26 @@ class _MapViewState extends ConsumerState<_MapView> {
     return true;
   }
 
+  bool _consumeTarget() {
+    final t = ref.read(mapTargetProvider);
+    if (t == null || controller == null) return false;
+    ref.read(mapTargetProvider.notifier).state = null;
+    _goTo(t, animate: false);
+    return true;
+  }
+
+  void _goTo(MapTarget t, {bool animate = true}) {
+    final b = t.bounds;
+    follow = false;
+    if ((b[2] - b[0]).abs() < 1e-7 && (b[3] - b[1]).abs() < 1e-7) {
+      final u = CameraUpdate.newLatLngZoom(LatLng(b[1], b[0]), math.max(t.zoom ?? 16, camera.value.zoom));
+      animate ? controller?.animateCamera(u) : controller?.moveCamera(u);
+    } else {
+      _fitBounds(LatLngBounds(southwest: LatLng(b[1], b[0]), northeast: LatLng(b[3], b[2])), animate: animate);
+    }
+    _highlight(t.highlight);
+  }
+
   void _fit() {
     final b = _bounds;
     if (b != null) _fitBounds(b);
@@ -157,11 +359,657 @@ class _MapViewState extends ConsumerState<_MapView> {
     if (b == null || c == null) return;
     final update = (b.northeast.latitude - b.southwest.latitude).abs() < 1e-6
         ? CameraUpdate.newLatLngZoom(b.southwest, 15)
-        : CameraUpdate.newLatLngBounds(b, left: 32, top: 96, right: 64, bottom: 32);
+        : CameraUpdate.newLatLngBounds(b, left: 40, top: 120, right: 72, bottom: 160);
     animate ? c.animateCamera(update) : c.moveCamera(update);
   }
 
-  Future<Uint8List?> _markerPng(MarkerImage img) async {
+  void _onCameraMove(CameraPosition pos) =>
+      camera.value = CameraState(lat: pos.target.latitude, lon: pos.target.longitude, zoom: pos.zoom, bearing: pos.bearing);
+
+  Timer? _loadingTimer;
+
+  void _setLoading(bool v) {
+    _loadingTimer?.cancel();
+    loading.value = v;
+    // onMapIdle is not always delivered (e.g. tiles already cached): never leave the badge stuck.
+    if (v) _loadingTimer = Timer(const Duration(seconds: 8), () => loading.value = false);
+  }
+
+  void _onMoveStarted(CameraMoveReason reason) {
+    _setLoading(true);
+    if (reason == CameraMoveReason.gesture && follow) setState(() => follow = false);
+  }
+
+  Future<void> _myLocation() async {
+    final loc = ref.read(locationProvider.notifier);
+    if (follow) {
+      setState(() => follow = false);
+      return;
+    }
+    final ok = await loc.start(background: ref.read(locationProvider).background);
+    if (!mounted) return;
+    final g = ref.read(locationProvider);
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        persist: false,
+        content: Text(g.statusText),
+        action: g.status == GpsStatus.deniedForever || g.status == GpsStatus.serviceDisabled
+            ? SnackBarAction(label: 'Settings', onPressed: loc.openSettings)
+            : null,
+      ));
+      return;
+    }
+    setState(() => follow = true);
+    final pos = g.position;
+    if (pos != null) {
+      controller?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(pos.latitude, pos.longitude), math.max(16, camera.value.zoom)));
+    } else {
+      _zoomOnFix = true;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Waiting for a GPS fix… go outside or near a window.')));
+    }
+  }
+
+  // ------------------------------------------------------------------ taps
+
+  Future<void> _onTap(math.Point<double> point, LatLng latLng) async {
+    final c = controller;
+    if (c == null) return;
+    final ll = [latLng.longitude, latLng.latitude];
+    const tol = 14.0;
+    final rect = Rect.fromLTRB(point.x - tol, point.y - tol, point.x + tol, point.y + tol);
+    if (panel == _Panel.tool) {
+      final hits = await c.queryRenderedFeaturesInRect(rect, ['u-toolv'], null);
+      final i = hits.map((h) => ((h as Map)['properties'] as Map?)?['i']).whereType<num>().firstOrNull;
+      i != null ? tool.select(i.toInt()) : tool.add(ll);
+      return;
+    }
+    if (panel == _Panel.route) return;
+    final ids = [...built.userQueryableLayerIds, ...built.queryableLayerIds];
+    final hits = await c.queryRenderedFeaturesInRect(rect, ids, null);
+    final picks = <({String layerUid, int fid})>[];
+    final overlayHits = <Map>[];
+    String? annId, trackId;
+    for (final h in hits) {
+      final props = (h is Map ? h['properties'] : null) as Map?;
+      if (props == null) continue;
+      annId ??= props['ann_id'] as String?;
+      trackId ??= props['track_id'] as String?;
+      final uid = props['wmp_layer'];
+      final fid = props['wmp_fid'];
+      if (uid is String && fid is num && !picks.any((x) => x.layerUid == uid && x.fid == fid.toInt())) {
+        picks.add((layerUid: uid, fid: fid.toInt()));
+      } else if (props['ovl_id'] != null &&
+          !overlayHits.any((o) => o['ovl_id'] == props['ovl_id'] && o['ovl_fid'] == props['ovl_fid'])) {
+        overlayHits.add(props);
+      }
+    }
+    if (!mounted) return;
+    if (annId != null) return _openAnnotation(annId);
+    if (trackId != null) return _openTrack(trackId);
+    if (overlayHits.isNotEmpty) {
+      await _highlight(hits.whereType<Map>().where((h) => (h['properties'] as Map?)?['ovl_id'] != null).map((h) => h['geometry']).whereType<Map>().firstOrNull?.cast<String, Object?>());
+      await _showOverlayFeatures(overlayHits);
+      await _highlight(null);
+    } else if (picks.isNotEmpty && widget.project != null && manifest != null) {
+      await _highlight(_wmpGeometry(picks.first));
+      if (!mounted) return;
+      await showFeatureSheet(context, projectDir: widget.project!.dir, manifest: manifest!, picks: picks);
+      await _highlight(null);
+    }
+  }
+
+  /// Full-precision geometry from the GeoPackage (the map copy may be simplified).
+  Map<String, Object?>? _wmpGeometry(({String layerUid, int fid}) pick) {
+    final layer = manifest?.layer(pick.layerUid);
+    if (layer == null || widget.project == null) return null;
+    final path = p.join(widget.project!.dir, 'data', 'vectors.gpkg');
+    if (!File(path).existsSync()) return null;
+    final r = GpkgReader(path);
+    try {
+      return r.byWmpFid(layer, pick.fid)?.geometry.toGeoJson();
+    } catch (_) {
+      return null;
+    } finally {
+      r.close();
+    }
+  }
+
+  Future<void> _openAnnotation(String id) async {
+    final a = ref.read(annotationsProvider.notifier).byId(id);
+    if (a == null) return;
+    await _highlight(a.geometry);
+    if (!mounted) return;
+    final action = await showAnnotationDetails(context, ref, id);
+    await _highlight(null);
+    final cur = ref.read(annotationsProvider.notifier).byId(id);
+    if (cur == null || !mounted) return;
+    switch (action) {
+      case AnnotationAction.zoomTo:
+        _goTo(MapTarget.geometry(cur.geometry));
+      case AnnotationAction.moveToCenter:
+        final old = [...cur.point];
+        cur.coordinates = [_center];
+        ref.read(annotationsProvider.notifier).upsert(cur);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          persist: false,
+          content: Text('Moved "${cur.displayName}" to the crosshair'),
+          action: SnackBarAction(label: 'Undo', onPressed: () {
+            cur.coordinates = [old];
+            ref.read(annotationsProvider.notifier).upsert(cur);
+          }),
+        ));
+      case AnnotationAction.editShape:
+        final mode = cur.kind == AnnotationKind.measurement
+            ? (cur.geometryType == 'Polygon' ? ToolMode.measureArea : ToolMode.measureLine)
+            : (cur.geometryType == 'Polygon' ? ToolMode.drawPolygon : ToolMode.drawLine);
+        _startTool(mode, edit: cur);
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _openTrack(String id) async {
+    final t = (ref.read(tracksProvider).value ?? const <Track>[]).where((t) => t.id == id).firstOrNull;
+    if (t == null) return;
+    await _highlight(t.toFeature()?['geometry'] as Map<String, Object?>?);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.route),
+            title: Text(t.name),
+            subtitle: Text('${formatDistance(t.meters)} · ${formatDuration(t.moving)} moving · ${t.pointCount} points'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.visibility_off_outlined),
+            title: const Text('Hide from map'),
+            onTap: () {
+              ref.read(visibleTracksProvider.notifier).set(t.id, false);
+              Navigator.pop(c);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.open_in_new),
+            title: const Text('Open in Tracking'),
+            onTap: () {
+              Navigator.pop(c);
+              ref.read(currentTabProvider.notifier).state = 2;
+            },
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    await _highlight(null);
+  }
+
+  Future<void> _showOverlayFeatures(List<Map> hits) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (c) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.45,
+          builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+            for (final h in hits) ...[
+              Text('${h['name'] ?? 'Feature'}', style: Theme.of(c).textTheme.titleLarge),
+              Text(widget.overlays.where((o) => o.id == h['ovl_id']).firstOrNull?.name ?? '', style: Theme.of(c).textTheme.bodySmall),
+              const Divider(),
+              for (final e in h.entries)
+                if (!{'ovl_id', 'ovl_fid', 'name'}.contains(e.key) && e.value != null && '${e.value}'.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SizedBox(width: 120, child: Text('${e.key}', style: Theme.of(c).textTheme.bodySmall)),
+                      Expanded(child: SelectableText('${e.value}')),
+                    ]),
+                  ),
+              const SizedBox(height: 16),
+            ],
+          ]),
+        ),
+      );
+
+  // ------------------------------------------------------------------ tools
+
+  void _startTool(ToolMode m, {Annotation? edit}) {
+    route.clear();
+    tool.start(m, edit: edit);
+    setState(() => panel = _Panel.tool);
+    if (edit != null) _goTo(MapTarget.geometry(edit.geometry));
+    _highlight(null);
+  }
+
+  void _closeTool() {
+    tool.close();
+    setState(() => panel = _Panel.toolbar);
+  }
+
+  Future<void> _finishTool() async {
+    if (!tool.canFinish) return;
+    final pts = [for (final c in tool.points) [...c]];
+    final edit = tool.editing;
+    if (edit != null) {
+      edit.coordinates = pts;
+      ref.read(annotationsProvider.notifier).upsert(edit);
+      _closeTool();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved "${edit.displayName}"')));
+      return;
+    }
+    final m = tool.mode;
+    final draft = Annotation(
+      id: newId(),
+      kind: m.isMeasure ? AnnotationKind.measurement : AnnotationKind.drawing,
+      geometryType: m.geometryType,
+      coordinates: pts,
+      color: m.isMeasure ? '#1E88E5' : '#E53935',
+      symbol: 'circle',
+    );
+    if (m.isMeasure) {
+      final save = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(m == ToolMode.measureArea ? 'Area' : 'Distance'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (m == ToolMode.measureArea) ...[
+              Text(formatArea(draft.area), style: Theme.of(c).textTheme.headlineSmall),
+              Text('${(draft.area).toStringAsFixed(1)} m² · ${(draft.area / 10000).toStringAsFixed(4)} ha · ${(draft.area / 1e6).toStringAsFixed(6)} km²'),
+              const SizedBox(height: 8),
+              Text('Perimeter ${formatDistance(draft.length)}'),
+            ] else ...[
+              Text(formatDistance(draft.length), style: Theme.of(c).textTheme.headlineSmall),
+              Text('${draft.length.toStringAsFixed(2)} m · ${pts.length - 1} segment(s)'),
+            ],
+            const SizedBox(height: 8),
+            Text('Geodesic (WGS84 ellipsoid).', style: Theme.of(c).textTheme.bodySmall),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Done')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
+          ],
+        ),
+      );
+      if (save != true || !mounted) {
+        if (save == false) _closeTool();
+        return;
+      }
+    }
+    if (!mounted) return;
+    final a = await showAnnotationForm(context, draft, title: m.isMeasure ? 'Save measurement' : 'Save ${m.geometryType == 'Point' ? 'point' : m.geometryType == 'LineString' ? 'line' : 'polygon'}');
+    if (a == null) return; // keep the sketch so nothing is lost
+    ref.read(annotationsProvider.notifier).upsert(a);
+    _closeTool();
+  }
+
+  Future<void> _chooseTool({required bool measure}) async {
+    final m = await showModalBottomSheet<ToolMode>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (mode, icon, sub) in measure
+              ? const [
+                  (ToolMode.measureLine, Icons.straighten, 'Total length and each segment'),
+                  (ToolMode.measureArea, Icons.square_foot, 'Area (m², ha, km²) and perimeter'),
+                ]
+              : const [
+                  (ToolMode.drawPoint, Icons.place_outlined, 'A single point'),
+                  (ToolMode.drawLine, Icons.timeline, 'A line through several points'),
+                  (ToolMode.drawPolygon, Icons.pentagon_outlined, 'A closed area'),
+                ])
+            ListTile(leading: Icon(icon), title: Text(mode.title), subtitle: Text(sub), onTap: () => Navigator.pop(c, mode)),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (m != null) _startTool(m);
+  }
+
+  // ------------------------------------------------------------------ build
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(focusBoundsProvider, (_, next) {
+      // after the tab switch has been laid out, so the camera fits the visible map
+      if (next != null && controller != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusPending() : null);
+    });
+    ref.listen(mapTargetProvider, (_, next) {
+      if (next != null && controller != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _consumeTarget() : null);
+    });
+    ref.listen(annotationsProvider, (_, _) => _pushAnnotations());
+    ref.listen(visibleTracksProvider, (_, _) => _pushTracks());
+    ref.listen(tracksProvider, (_, _) => _pushTracks());
+    ref.listen(recorderProvider, (_, _) => _pushLive());
+    ref.listen(locationProvider, (_, _) => _pushGps());
+    final gps = ref.watch(locationProvider);
+    final rec = ref.watch(recorderProvider);
+    final settings = ref.watch(settingsProvider);
+    final b = _bounds;
+    final center = b == null
+        ? const LatLng(-2.5, 118)
+        : LatLng((b.southwest.latitude + b.northeast.latitude) / 2, (b.southwest.longitude + b.northeast.longitude) / 2);
+    final scheme = Theme.of(context).colorScheme;
+    final m = manifest;
+    final title = m?.projectName ?? (widget.overlays.any((o) => o.onMap) ? 'My data' : 'WanoMaps');
+    final basemap = basemaps.where((x) => x.id == settings.basemap).firstOrNull;
+    return Scaffold(
+      body: Stack(children: [
+        MapLibreMap(
+          styleString: styleString,
+          initialCameraPosition: CameraPosition(target: center, zoom: b == null ? 4 : 8),
+          onMapCreated: (c) => controller = c,
+          onStyleLoadedCallback: _onStyleLoaded,
+          onMapClick: _onTap,
+          compassEnabled: false, // own compass button (always visible, shows the bearing)
+          attributionEnabled: false, // attribution is shown as text above the toolbar
+          trackCameraPosition: true,
+          onCameraMove: _onCameraMove,
+          onCameraMoveStarted: _onMoveStarted,
+          onMapIdle: () => _setLoading(false),
+          onCameraIdle: () {
+            final pos = controller?.cameraPosition;
+            if (pos != null) _onCameraMove(pos);
+          },
+        ),
+        const Crosshair(),
+        // ---- top: search + status
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Material(
+                elevation: 1,
+                borderRadius: BorderRadius.circular(24),
+                color: scheme.surface.withValues(alpha: 0.95),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: _search,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+                    child: Row(children: [
+                      Icon(Icons.search, size: 22, color: scheme.primary),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
+                          Text('Search places, coordinates, features', style: Theme.of(context).textTheme.bodySmall),
+                        ]),
+                      ),
+                      IconButton(
+                        tooltip: 'Library',
+                        icon: const Icon(Icons.folder_open_outlined),
+                        onPressed: () => ref.read(currentTabProvider.notifier).state = 1,
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+              Wrap(children: [
+                if (rec.status != RecStatus.idle)
+                  StatusPill(
+                    icon: rec.status == RecStatus.recording ? Icons.fiber_manual_record : Icons.pause,
+                    color: const Color(0xFFD81B60),
+                    label: '${rec.status == RecStatus.recording ? 'REC' : 'Paused'} · ${formatDistance(rec.stats.meters)}',
+                    onTap: () => ref.read(currentTabProvider.notifier).state = 2,
+                  ),
+                ValueListenableBuilder<bool?>(
+                  valueListenable: online,
+                  builder: (_, v, _) => v == false
+                      ? StatusPill(icon: Icons.cloud_off, color: scheme.error, label: 'Offline · cached tiles only', onTap: _checkOnline)
+                      : const SizedBox.shrink(),
+                ),
+                if (basemap?.online == false && basemap?.kind != BasemapKind.none)
+                  StatusPill(icon: Icons.download_done, label: 'Offline basemap', color: Colors.green.shade700),
+                ValueListenableBuilder<bool>(
+                  valueListenable: loading,
+                  builder: (_, v, _) => v
+                      ? const StatusPill(icon: Icons.downloading, label: 'Loading map…')
+                      : const SizedBox.shrink(),
+                ),
+                if (gps.status != GpsStatus.off && gps.status != GpsStatus.active)
+                  StatusPill(icon: Icons.gps_off, label: gps.statusText, color: scheme.error, onTap: ref.read(locationProvider.notifier).openSettings),
+                if (gps.hasFix && (follow || rec.status != RecStatus.idle))
+                  StatusPill(
+                    icon: Icons.gps_fixed,
+                    label: 'GPS ±${gps.position!.accuracy.round()} m',
+                    color: gps.position!.accuracy <= 15 ? Colors.green.shade700 : (gps.position!.accuracy <= 40 ? Colors.orange.shade800 : scheme.error),
+                  ),
+              ]),
+            ]),
+          ),
+        ),
+        // ---- right column
+        Positioned(
+          right: 12,
+          top: MediaQuery.paddingOf(context).top + 110,
+          child: Column(children: [
+            MapRoundButton(tooltip: 'Layers & legend', onPressed: _openLayers, child: const Icon(Icons.layers_outlined)),
+            MapRoundButton(tooltip: 'Basemap', onPressed: _chooseBasemap, child: const Icon(Icons.map_outlined)),
+            CompassButton(camera: camera, onReset: () => controller?.animateCamera(CameraUpdate.bearingTo(0)).then((_) => controller?.animateCamera(CameraUpdate.tiltTo(0)))),
+            MapRoundButton(
+              tooltip: follow ? 'Following your location (tap to stop)' : 'My location',
+              active: follow,
+              onPressed: _myLocation,
+              child: Icon(follow ? Icons.my_location : (gps.hasFix ? Icons.location_searching : Icons.location_disabled_outlined)),
+            ),
+            MapRoundButton(tooltip: 'Zoom to data', onPressed: _fit, child: const Icon(Icons.fit_screen_outlined)),
+            MapRoundButton(tooltip: 'Zoom in', onPressed: () => controller?.animateCamera(CameraUpdate.zoomIn()), child: const Icon(Icons.add)),
+            MapRoundButton(tooltip: 'Zoom out', onPressed: () => controller?.animateCamera(CameraUpdate.zoomOut()), child: const Icon(Icons.remove)),
+          ]),
+        ),
+        // ---- bottom: scale, coordinates, attribution, toolbar / tool panel
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                ScaleBar(camera: camera),
+                const Spacer(),
+                _CoordChip(camera: camera, dms: settings.coordFormat == 'dms', onToggle: () {
+                  ref.read(settingsProvider.notifier).update((s) => s.copyWith(coordFormat: s.coordFormat == 'dms' ? 'dd' : 'dms'));
+                }),
+              ]),
+            ),
+            _Attribution(text: _attributionText(basemap), onTap: _showAttributions),
+            switch (panel) {
+              _Panel.toolbar => _Toolbar(
+                  onMark: _addMarker,
+                  onMeasure: () => _chooseTool(measure: true),
+                  onDraw: () => _chooseTool(measure: false),
+                  onTrack: () => ref.read(currentTabProvider.notifier).state = 2,
+                  onRoute: () => setState(() {
+                    tool.close();
+                    panel = _Panel.route;
+                  }),
+                  recording: rec.status != RecStatus.idle,
+                ),
+              _Panel.tool => _ToolPanel(
+                  tool: tool,
+                  onAdd: () => tool.add(_center),
+                  onMove: () => tool.moveSelected(_center),
+                  onFinish: _finishTool,
+                  onClose: _closeTool,
+                ),
+              _Panel.route => RoutePanel(
+                  route: route,
+                  center: () => _center,
+                  gpsFix: () {
+                    final pos = ref.read(locationProvider).position;
+                    return pos == null ? null : [pos.longitude, pos.latitude];
+                  },
+                  onStartGps: () => ref.read(locationProvider.notifier).start(),
+                  onFit: (bbox) => _fitBounds(LatLngBounds(southwest: LatLng(bbox[1], bbox[0]), northeast: LatLng(bbox[3], bbox[2]))),
+                  onClose: () => setState(() {
+                    route.clear();
+                    panel = _Panel.toolbar;
+                  }),
+                ),
+            },
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  String _attributionText(BasemapDef? b) {
+    final parts = <String>[
+      if (b != null && b.attribution.isNotEmpty) b.attribution,
+      if (widget.project != null) 'Project data: ${manifest?.projectName ?? 'WMP'}',
+    ];
+    return parts.isEmpty ? 'WanoMaps' : parts.join(' · ');
+  }
+
+  void _showAttributions() {
+    final b = _activeBasemap;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+          Text('Map data & credits', style: Theme.of(c).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          if (b != null) ListTile(title: Text('Basemap: ${b.name}'), subtitle: Text(b.attribution.isEmpty ? '—' : b.attribution)),
+          if (route.result != null) const ListTile(title: Text('Route'), subtitle: Text('Valhalla (FOSSGIS server) · data © OpenStreetMap contributors')),
+          const ListTile(title: Text('Map engine'), subtitle: Text('MapLibre Native (BSD)')),
+          const ListTile(title: Text('Place search'), subtitle: Text('Nominatim · © OpenStreetMap contributors, ODbL')),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _search() async {
+    final t = await showSearchSheet(context, manifest: manifest, center: _center);
+    if (t != null && mounted) _goTo(t);
+  }
+
+  Future<void> _addMarker() async {
+    final pos = _center;
+    final a = await addMarkerAt(context, ref, pos);
+    if (a != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        persist: false,
+        content: Text('Marker "${a.displayName}" added'),
+        action: SnackBarAction(label: 'Undo', onPressed: () => ref.read(annotationsProvider.notifier).remove(a.id)),
+      ));
+    }
+  }
+
+  void _setVisible(String layerUid, bool visible) {
+    ref.read(visibilityProvider.notifier).state = {...ref.read(visibilityProvider), layerUid: visible};
+    for (final id in built.mapLayerIds[layerUid] ?? const <String>[]) {
+      controller?.setLayerVisibility(id, visible);
+    }
+  }
+
+  void _setOverlayVisible(String id, bool visible) {
+    ref.read(hiddenOverlaysProvider.notifier).toggle(id, visible);
+    for (final l in built.mapLayerIds[id] ?? const <String>[]) {
+      controller?.setLayerVisibility(l, visible);
+    }
+  }
+
+  void _showNotes() => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (_) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+          Text('Styling notes', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          for (final n in built.notes) ListTile(dense: true, leading: const Icon(Icons.info_outline), title: Text(n)),
+        ]),
+      );
+
+  void _openLayers() {
+    final m = manifest;
+    final effective = m == null ? const <String, bool>{} : effectiveVisibility(m);
+    final anns = ref.read(annotationsProvider);
+    final tracks = ref.read(tracksProvider).value ?? const <Track>[];
+    showLayerPanel(
+      context,
+      manifest: m,
+      styles: styles,
+      visibleOf: (uid) => ref.read(visibilityProvider)[uid] ?? effective[uid] ?? true,
+      onToggle: _setVisible,
+      overlays: widget.overlays.where((o) => o.onMap).toList(),
+      overlayVisible: (id) => !ref.read(hiddenOverlaysProvider).contains(id),
+      onOverlayToggle: _setOverlayVisible,
+      userLayers: [
+        UserLayerEntry(
+          icon: Icons.place_outlined,
+          title: 'My markers & drawings',
+          subtitle: '${anns.length} item(s) · stored on this phone, not in the WMP',
+          visible: () => ref.read(annotationsVisibleProvider),
+          onToggle: _setAnnotationsVisible,
+        ),
+        for (final t in tracks)
+          UserLayerEntry(
+            icon: Icons.route,
+            title: t.name,
+            subtitle: 'Track · ${formatDistance(t.meters)}',
+            visible: () => ref.read(visibleTracksProvider).contains(t.id),
+            onToggle: (v) => ref.read(visibleTracksProvider.notifier).set(t.id, v),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _chooseBasemap() async {
+    final current = ref.read(settingsProvider).basemap;
+    final groups = <String, List<BasemapDef>>{};
+    for (final b in basemaps) {
+      (groups[b.group] ??= []).add(b);
+    }
+    final choice = await showModalBottomSheet<BasemapDef>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.92,
+        builder: (_, sc) => ListView(controller: sc, children: [
+          for (final g in groups.entries) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Text(g.key == 'Online' ? 'Online (needs internet; viewed tiles are cached)' : 'Offline',
+                  style: Theme.of(c).textTheme.titleSmall?.copyWith(color: Theme.of(c).colorScheme.primary)),
+            ),
+            for (final b in g.value)
+              ListTile(
+                leading: Icon(b.id == current ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                    color: b.id == current ? Theme.of(c).colorScheme.primary : null),
+                title: Text(b.name),
+                subtitle: Text([b.subtitle, if (b.attribution.isNotEmpty) b.attribution].join('\n'), maxLines: 3),
+                isThreeLine: b.attribution.isNotEmpty,
+                enabled: b.available,
+                onTap: () => Navigator.pop(c, b),
+              ),
+          ],
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('Offline basemaps'),
+            subtitle: Text('Open a raster .mbtiles file in Library to use it here without internet.'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (choice == null || choice.id == current) return;
+    for (final id in built.basemapLayerIds) {
+      await controller?.setLayerVisibility(id, id == choice.layerId);
+    }
+    ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: choice.id));
+    _checkOnline();
+  }
+
+  // ------------------------------------------------------------------ WMP point symbols
+
+  Future<Uint8List?> _wmpMarkerPng(MarkerImage img) async {
     if (img.iconAsset != null) {
       final f = File(p.joinAll([widget.project!.dir, ...img.iconAsset!.split('/')]));
       return f.existsSync() ? f.readAsBytesSync() : null;
@@ -207,237 +1055,159 @@ class _MapViewState extends ConsumerState<_MapView> {
     }
     return path;
   }
+}
 
-  Future<void> _onTap(math.Point<double> point, LatLng latLng) async {
-    final c = controller;
-    if (c == null || built.queryableLayerIds.isEmpty) return;
-    final hits = await c.queryRenderedFeatures(point, built.queryableLayerIds, null);
-    final picks = <({String layerUid, int fid})>[];
-    final overlayHits = <Map>[];
-    for (final h in hits) {
-      final props = (h is Map ? h['properties'] : null) as Map?;
-      if (props == null) continue;
-      final uid = props['wmp_layer'];
-      final fid = props['wmp_fid'];
-      if (uid is String && fid is num && !picks.any((x) => x.layerUid == uid && x.fid == fid.toInt())) {
-        picks.add((layerUid: uid, fid: fid.toInt()));
-      } else if (props['ovl_id'] != null &&
-          !overlayHits.any((o) => o['ovl_id'] == props['ovl_id'] && o['ovl_fid'] == props['ovl_fid'])) {
-        overlayHits.add(props);
-      }
-    }
-    if (!mounted) return;
-    if (overlayHits.isNotEmpty) {
-      await _showOverlayFeatures(overlayHits);
-    } else if (picks.isNotEmpty && widget.project != null && manifest != null) {
-      await showFeatureSheet(context, projectDir: widget.project!.dir, manifest: manifest!, picks: picks);
-    }
-  }
+// ==================================================================== small widgets
 
-  Future<void> _showOverlayFeatures(List<Map> hits) => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (c) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.45,
-          builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-            for (final h in hits) ...[
-              Text('${h['name'] ?? 'Feature'}', style: Theme.of(c).textTheme.titleLarge),
-              Text(widget.overlays.where((o) => o.id == h['ovl_id']).firstOrNull?.name ?? '',
-                  style: Theme.of(c).textTheme.bodySmall),
-              const Divider(),
-              for (final e in h.entries)
-                if (!{'ovl_id', 'ovl_fid', 'name'}.contains(e.key) && e.value != null && '${e.value}'.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      SizedBox(width: 120, child: Text('${e.key}', style: Theme.of(c).textTheme.bodySmall)),
-                      Expanded(child: SelectableText('${e.value}')),
-                    ]),
-                  ),
-              const SizedBox(height: 16),
-            ],
-          ]),
-        ),
-      );
-
-  void _setVisible(String layerUid, bool visible) {
-    ref.read(visibilityProvider.notifier).state = {...ref.read(visibilityProvider), layerUid: visible};
-    for (final id in built.mapLayerIds[layerUid] ?? const <String>[]) {
-      controller?.setLayerVisibility(id, visible);
-    }
-  }
-
-  void _setOverlayVisible(String id, bool visible) {
-    ref.read(hiddenOverlaysProvider.notifier).toggle(id, visible);
-    for (final l in built.mapLayerIds[id] ?? const <String>[]) {
-      controller?.setLayerVisibility(l, visible);
-    }
-  }
-
-  void _showNotes() => showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        builder: (_) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-          Text('Styling notes', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          for (final n in built.notes) ListTile(dense: true, leading: const Icon(Icons.info_outline), title: Text(n)),
-        ]),
-      );
-
-  void _onCameraIdle() {
-    final pos = controller?.cameraPosition;
-    if (pos == null) return;
-    final dms = ref.read(settingsProvider).coordFormat == 'dms';
-    coords.value = '${formatCoord(pos.target.latitude, true, dms)}  ${formatCoord(pos.target.longitude, false, dms)}'
-        ' · z${pos.zoom.toStringAsFixed(1)}';
-  }
+class _CoordChip extends StatelessWidget {
+  const _CoordChip({required this.camera, required this.dms, required this.onToggle});
+  final ValueNotifier<CameraState> camera;
+  final bool dms;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(focusBoundsProvider, (_, next) {
-      // after the tab switch has been laid out, so the camera fits the visible map
-      if (next != null && controller != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusPending() : null);
-    });
-    final b = _bounds;
-    final center = b == null
-        ? const LatLng(-2.5, 118)
-        : LatLng((b.southwest.latitude + b.northeast.latitude) / 2, (b.southwest.longitude + b.northeast.longitude) / 2);
-    final scheme = Theme.of(context).colorScheme;
-    final m = manifest;
-    final title = m?.projectName ?? (widget.overlays.any((o) => o.onMap) ? 'My data' : 'WanoMaps');
-    return Scaffold(
-      body: Stack(children: [
-        MapLibreMap(
-          styleString: styleString,
-          initialCameraPosition: CameraPosition(target: center, zoom: b == null ? 4 : 8),
-          onMapCreated: (c) => controller = c,
-          onStyleLoadedCallback: _onStyleLoaded,
-          onMapClick: _onTap,
-          compassEnabled: true,
-          trackCameraPosition: true, // keeps controller.cameraPosition current (no widget rebuilds)
-          onCameraIdle: _onCameraIdle,
-          attributionButtonPosition: AttributionButtonPosition.bottomLeft,
-        ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: Material(
-              elevation: 1,
-              borderRadius: BorderRadius.circular(24),
-              color: scheme.surface.withValues(alpha: 0.94),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(24),
-                onTap: () => ref.read(currentTabProvider.notifier).state = 1,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Row(children: [
-                    Icon(Icons.layers_outlined, size: 20, color: scheme.primary),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
-                        ValueListenableBuilder<String>(
-                          valueListenable: coords,
-                          builder: (_, v, __) => Text(
-                            v.isEmpty ? (m == null ? 'Open a project or file in Library' : '${m.layers.length} layers') : v,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      ]),
-                    ),
-                  ]),
-                ),
-              ),
+    final s = Theme.of(context).colorScheme;
+    return ValueListenableBuilder<CameraState>(
+      valueListenable: camera,
+      builder: (context, c, _) {
+        final text = '${formatCoord(c.lat, true, dms)}  ${formatCoord(c.lon, false, dms)}';
+        return Material(
+          color: s.surface.withValues(alpha: 0.94),
+          borderRadius: BorderRadius.circular(10),
+          elevation: 1,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onToggle,
+            onLongPress: () {
+              Clipboard.setData(ClipboardData(text: dms ? text : '${c.lat.toStringAsFixed(6)}, ${c.lon.toStringAsFixed(6)}'));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Centre coordinate copied')));
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+                Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, fontFeatures: [ui.FontFeature.tabularFigures()])),
+                Text('${dms ? 'DMS' : 'DD'} · WGS84 · z${c.zoom.toStringAsFixed(1)} · tap to switch', style: TextStyle(fontSize: 10, color: s.onSurfaceVariant)),
+              ]),
             ),
           ),
-        ),
-        Positioned(
-          right: 12,
-          bottom: 16,
-          child: Column(children: [
-            _MapButton(icon: Icons.layers, tooltip: 'Layers & legend', onPressed: _openLayers),
-            _MapButton(icon: Icons.satellite_alt_outlined, tooltip: 'Basemap', onPressed: _chooseBasemap),
-            _MapButton(icon: Icons.fit_screen, tooltip: 'Zoom to data', onPressed: _fit),
-            _MapButton(icon: Icons.add, tooltip: 'Zoom in', onPressed: () => controller?.animateCamera(CameraUpdate.zoomIn())),
-            _MapButton(icon: Icons.remove, tooltip: 'Zoom out', onPressed: () => controller?.animateCamera(CameraUpdate.zoomOut())),
-          ]),
-        ),
-      ]),
+        );
+      },
     );
-  }
-
-  void _openLayers() {
-    final m = manifest;
-    final effective = m == null ? const <String, bool>{} : effectiveVisibility(m);
-    showLayerPanel(
-      context,
-      manifest: m,
-      styles: styles,
-      visibleOf: (uid) => ref.read(visibilityProvider)[uid] ?? effective[uid] ?? true,
-      onToggle: _setVisible,
-      overlays: widget.overlays.where((o) => o.onMap).toList(),
-      overlayVisible: (id) => !ref.read(hiddenOverlaysProvider).contains(id),
-      onOverlayToggle: _setOverlayVisible,
-    );
-  }
-
-  Future<void> _chooseBasemap() async {
-    final current = ref.read(settingsProvider).basemap;
-    final choice = await showModalBottomSheet<BasemapDef>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (final b in basemaps)
-            ListTile(
-              leading: Icon(b.id == current ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                  color: b.id == current ? Theme.of(c).colorScheme.primary : null),
-              title: Text(b.name),
-              subtitle: Text(b.subtitle),
-              enabled: b.available,
-              onTap: () => Navigator.pop(c, b),
-            ),
-          const SizedBox(height: 8),
-        ]),
-      ),
-    );
-    if (choice == null || choice.id == current) return;
-    for (final id in built.basemapLayerIds) {
-      await controller?.setLayerVisibility(id, id == choice.layerId);
-    }
-    ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: choice.id));
   }
 }
 
-class _MapButton extends StatelessWidget {
-  const _MapButton({required this.icon, required this.tooltip, required this.onPressed});
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
+class _Attribution extends StatelessWidget {
+  const _Attribution({required this.text, required this.onTap});
+  final String text;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: FloatingActionButton.small(
-          heroTag: tooltip,
-          tooltip: tooltip,
-          elevation: 1,
-          onPressed: onPressed,
-          child: Icon(icon),
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerRight,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            margin: const EdgeInsets.only(right: 8, bottom: 2, left: 60),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.75), borderRadius: BorderRadius.circular(4)),
+            child: Text('ⓘ $text', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Color(0xFF333333))),
+          ),
         ),
       );
 }
 
-/// Decimal degrees or degrees-minutes-seconds.
-String formatCoord(double v, bool lat, bool dms) {
-  if (!dms) return v.toStringAsFixed(5);
-  final h = lat ? (v >= 0 ? 'N' : 'S') : (v >= 0 ? 'E' : 'W');
-  var a = v.abs();
-  final d = a.floor();
-  a = (a - d) * 60;
-  final mnt = a.floor();
-  final sec = (a - mnt) * 60;
-  return '$d°${mnt.toString().padLeft(2, '0')}′${sec.toStringAsFixed(1).padLeft(4, '0')}″$h';
+class _Toolbar extends StatelessWidget {
+  const _Toolbar({required this.onMark, required this.onMeasure, required this.onDraw, required this.onTrack, required this.onRoute, required this.recording});
+  final VoidCallback onMark, onMeasure, onDraw, onTrack, onRoute;
+  final bool recording;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    Widget item(IconData icon, String label, VoidCallback onTap, {Color? color}) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, color: color ?? s.primary),
+                const SizedBox(height: 2),
+                Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
+              ]),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+      child: Material(
+        elevation: 2,
+        color: s.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: Row(children: [
+          item(Icons.add_location_alt_outlined, 'Mark', onMark),
+          item(Icons.straighten, 'Measure', onMeasure),
+          item(Icons.draw_outlined, 'Draw', onDraw),
+          item(recording ? Icons.fiber_manual_record : Icons.route_outlined, 'Track', onTrack, color: recording ? const Color(0xFFD81B60) : null),
+          item(Icons.directions_outlined, 'Route', onRoute),
+        ]),
+      ),
+    );
+  }
+}
+
+class _ToolPanel extends StatelessWidget {
+  const _ToolPanel({required this.tool, required this.onAdd, required this.onMove, required this.onFinish, required this.onClose});
+  final ToolController tool;
+  final VoidCallback onAdd, onMove, onFinish, onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final sel = tool.selected != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+      child: Material(
+        elevation: 3,
+        color: s.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Expanded(child: Text(tool.editing != null ? 'Edit shape · ${tool.editing!.displayName}' : tool.mode.title, style: t.titleSmall)),
+              IconButton(tooltip: 'Close', visualDensity: VisualDensity.compact, icon: const Icon(Icons.close), onPressed: onClose),
+            ]),
+            Text(sel ? 'Point ${tool.selected! + 1} selected — move the map, then "Move here"' : tool.summary, style: t.bodyMedium),
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                if (sel) ...[
+                  FilledButton.icon(onPressed: onMove, icon: const Icon(Icons.open_with, size: 18), label: const Text('Move here')),
+                  const SizedBox(width: 6),
+                  OutlinedButton.icon(onPressed: tool.deleteSelected, icon: const Icon(Icons.delete_outline, size: 18), label: const Text('Delete point')),
+                  const SizedBox(width: 6),
+                  TextButton(onPressed: () => tool.select(null), child: const Text('Deselect')),
+                ] else ...[
+                  FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add_circle_outline, size: 18), label: const Text('Add point')),
+                  const SizedBox(width: 6),
+                  IconButton(tooltip: 'Undo', onPressed: tool.canUndo ? tool.undo : null, icon: const Icon(Icons.undo)),
+                  IconButton(tooltip: 'Clear', onPressed: tool.points.isEmpty ? null : tool.clear, icon: const Icon(Icons.delete_sweep_outlined)),
+                  const SizedBox(width: 6),
+                  FilledButton.icon(
+                    onPressed: tool.canFinish ? onFinish : null,
+                    icon: const Icon(Icons.check, size: 18),
+                    label: Text(tool.editing != null ? 'Save' : (tool.mode.isMeasure ? 'Finish' : 'Save')),
+                  ),
+                ],
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }

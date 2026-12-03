@@ -14,6 +14,7 @@ Future<void> showLayerPanel(
   List<OverlayItem> overlays = const [],
   bool Function(String id)? overlayVisible,
   void Function(String id, bool visible)? onOverlayToggle,
+  List<UserLayerEntry> userLayers = const [],
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -105,7 +106,23 @@ Future<void> showLayerPanel(
                   subtitle: Text(o.kind == OverlayKind.geopdf ? 'PDF map' : '${o.featureCount} features · ${o.sourceFile}'),
                 ),
             ],
-            if (m == null && overlays.isEmpty)
+            if (userLayers.isNotEmpty) ...[
+              ListTile(title: Text('Created in WanoMaps', style: Theme.of(context).textTheme.titleMedium),
+                  subtitle: const Text('Markers, drawings and GPS tracks')),
+              for (final u in userLayers)
+                SwitchListTile(
+                  dense: true,
+                  value: u.visible(),
+                  onChanged: (v) {
+                    u.onToggle(v);
+                    setState(() {});
+                  },
+                  secondary: Icon(u.icon, size: 20),
+                  title: Text(u.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(u.subtitle),
+                ),
+            ],
+            if (m == null && overlays.isEmpty && userLayers.isEmpty)
               const ListTile(title: Text('Nothing on the map yet'), subtitle: Text('Open a project or file in Library.')),
             const SizedBox(height: 24),
           ]);
@@ -113,6 +130,15 @@ Future<void> showLayerPanel(
       ),
     ),
   );
+}
+
+/// A switchable entry for data created in the Viewer (markers, tracks).
+class UserLayerEntry {
+  const UserLayerEntry({required this.icon, required this.title, required this.subtitle, required this.visible, required this.onToggle});
+  final IconData icon;
+  final String title, subtitle;
+  final bool Function() visible;
+  final void Function(bool) onToggle;
 }
 
 IconData _kindIcon(WmpLayer l) => switch (l.geometryType ?? l.kind) {

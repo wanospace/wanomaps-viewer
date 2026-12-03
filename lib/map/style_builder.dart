@@ -25,6 +25,7 @@ class BuiltStyle {
   final List<String> notes = [];
   final List<String> queryableLayerIds = [];
   final List<String> basemapLayerIds = [];
+  final List<String> userQueryableLayerIds = [];
 }
 
 String fileUrl(String path) => Uri.file(path).toString(); // file:///…
@@ -49,20 +50,36 @@ BuiltStyle buildProjectStyle({
     {'id': 'background', 'type': 'background', 'paint': {'background-color': '#EEF1EF'}},
   ];
   for (final b in basemaps) {
-    if (b.tiles == null) continue;
-    sources['src-${b.layerId}'] = {
-      'type': 'raster',
-      'tiles': [b.tiles],
-      'tileSize': 256,
-      'maxzoom': b.maxZoom,
-      if (b.attribution.isNotEmpty) 'attribution': b.attribution,
-    };
-    layers.add({
-      'id': b.layerId,
-      'type': 'raster',
-      'source': 'src-${b.layerId}',
-      'layout': {'visibility': b.id == activeBasemap ? 'visible' : 'none'},
-    });
+    if (!b.hasSource) continue;
+    final src = 'src-${b.layerId}';
+    final vis = {'visibility': b.id == activeBasemap ? 'visible' : 'none'};
+    if (b.kind == BasemapKind.hillshade) {
+      sources[src] = {
+        'type': 'raster-dem',
+        'tiles': [b.tiles],
+        'tileSize': 256,
+        'encoding': 'terrarium',
+        'maxzoom': b.maxZoom,
+        if (b.attribution.isNotEmpty) 'attribution': b.attribution,
+      };
+      layers.add({
+        'id': b.layerId,
+        'type': 'hillshade',
+        'source': src,
+        'layout': vis,
+        'paint': {'hillshade-exaggeration': 0.6, 'hillshade-shadow-color': '#3D4A44', 'hillshade-highlight-color': '#FFFFFF'},
+      });
+    } else {
+      sources[src] = {
+        'type': 'raster',
+        if (b.tiles != null) 'tiles': [b.tiles] else 'url': b.url,
+        'tileSize': 256,
+        'minzoom': b.minZoom,
+        'maxzoom': b.maxZoom,
+        if (b.attribution.isNotEmpty) 'attribution': b.attribution,
+      };
+      layers.add({'id': b.layerId, 'type': 'raster', 'source': src, 'layout': vis, 'paint': {'raster-fade-duration': 150}});
+    }
     out.basemapLayerIds.add(b.layerId);
   }
 
@@ -136,6 +153,8 @@ BuiltStyle buildProjectStyle({
     }, queryable: false);
     out.mapLayerIds[o.id] = ids;
   }
+
+  addUserLayers(out, sources, layers);
 
   out.style.addAll({
     'version': 8,
@@ -219,4 +238,67 @@ Map<String, bool> effectiveVisibility(WmpManifest m) {
 
   walk(m.layerTree, true);
   return out;
+}
+
+/// Runtime GeoJSON sources for user content, replaced with `setGeoJsonSource` while the map runs.
+abstract final class UserSource {
+  static const tracks = 'u-tracks', live = 'u-live', annotations = 'u-ann', selection = 'u-sel';
+  static const tool = 'u-tool', toolVertices = 'u-toolv', gps = 'u-gps', route = 'u-route';
+}
+
+const kGpsArrowImage = 'gps-arrow';
+
+void addUserLayers(BuiltStyle out, Map<String, Object?> sources, List<Map<String, Object?>> layers) {
+  const empty = {'type': 'FeatureCollection', 'features': <Object>[]};
+  for (final s in [UserSource.route, UserSource.tracks, UserSource.live, UserSource.selection, UserSource.annotations,
+    UserSource.tool, UserSource.toolVertices, UserSource.gps]) {
+    sources[s] = {'type': 'geojson', 'data': empty};
+  }
+  const poly = ['==', ['geometry-type'], 'Polygon'], notPoint = ['!=', ['geometry-type'], 'Point'], point = ['==', ['geometry-type'], 'Point'];
+  const round = {'line-join': 'round', 'line-cap': 'round'};
+  layers.addAll([
+    {'id': 'u-route-casing', 'type': 'line', 'source': UserSource.route, 'layout': round, 'paint': {'line-color': '#FFFFFF', 'line-width': 9}},
+    {'id': 'u-route-line', 'type': 'line', 'source': UserSource.route, 'layout': round,
+      'paint': {'line-color': ['case', ['==', ['get', 'alt'], true], '#90A4AE', '#1565C0'], 'line-width': 5}},
+    {'id': 'u-tracks-line', 'type': 'line', 'source': UserSource.tracks, 'layout': round,
+      'paint': {'line-color': ['coalesce', ['get', 'color'], '#D81B60'], 'line-width': 4, 'line-opacity': 0.85}},
+    {'id': 'u-live-line', 'type': 'line', 'source': UserSource.live, 'layout': round, 'paint': {'line-color': '#D81B60', 'line-width': 5}},
+    {'id': 'u-sel-fill', 'type': 'fill', 'source': UserSource.selection, 'filter': poly, 'paint': {'fill-color': '#FFD600', 'fill-opacity': 0.25}},
+    {'id': 'u-sel-line', 'type': 'line', 'source': UserSource.selection, 'filter': notPoint, 'layout': round,
+      'paint': {'line-color': '#FFD600', 'line-width': 4}},
+    {'id': 'u-sel-point', 'type': 'circle', 'source': UserSource.selection, 'filter': point,
+      'paint': {'circle-radius': 12, 'circle-color': 'rgba(255,214,0,0.3)', 'circle-stroke-color': '#FFD600', 'circle-stroke-width': 3}},
+    {'id': 'u-ann-fill', 'type': 'fill', 'source': UserSource.annotations, 'filter': poly,
+      'paint': {'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity']}},
+    {'id': 'u-ann-line', 'type': 'line', 'source': UserSource.annotations, 'filter': notPoint, 'layout': round,
+      'paint': {'line-color': ['get', 'color'], 'line-width': ['get', 'width']}},
+    {'id': 'u-ann-point', 'type': 'symbol', 'source': UserSource.annotations, 'filter': point,
+      'layout': {'icon-image': ['get', 'icon'], 'icon-anchor': ['get', 'anchor'], 'icon-allow-overlap': true, 'icon-ignore-placement': true}},
+    {'id': 'u-ann-label', 'type': 'symbol', 'source': UserSource.annotations, 'minzoom': 11,
+      'layout': {
+        'text-field': ['get', 'name'], 'text-font': kLabelFont, 'text-size': 12, 'text-anchor': 'top',
+        'text-offset': [0, 0.6], 'text-optional': true, 'symbol-placement': 'point',
+      },
+      'paint': {'text-color': '#111827', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.5}},
+    {'id': 'u-tool-fill', 'type': 'fill', 'source': UserSource.tool, 'filter': poly, 'paint': {'fill-color': '#2962FF', 'fill-opacity': 0.18}},
+    {'id': 'u-tool-line', 'type': 'line', 'source': UserSource.tool, 'filter': notPoint, 'layout': round,
+      'paint': {'line-color': '#2962FF', 'line-width': 3, 'line-dasharray': [2, 1]}},
+    {'id': 'u-tool-seglabel', 'type': 'symbol', 'source': UserSource.toolVertices, 'filter': ['has', 'seg'],
+      'layout': {'text-field': ['get', 'seg'], 'text-font': kLabelFontBold, 'text-size': 11, 'text-offset': [0, -1.2], 'text-allow-overlap': true},
+      'paint': {'text-color': '#0D47A1', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.5}},
+    {'id': 'u-toolv', 'type': 'circle', 'source': UserSource.toolVertices, 'filter': ['!', ['has', 'seg']],
+      'paint': {
+        'circle-radius': ['case', ['==', ['get', 'sel'], true], 10, 7],
+        'circle-color': ['case', ['==', ['get', 'sel'], true], '#FF6D00', '#FFFFFF'],
+        'circle-stroke-color': '#2962FF', 'circle-stroke-width': 3,
+      }},
+    {'id': 'u-gps-acc', 'type': 'fill', 'source': UserSource.gps, 'filter': poly, 'paint': {'fill-color': '#1E88E5', 'fill-opacity': 0.12}},
+    {'id': 'u-gps-acc-line', 'type': 'line', 'source': UserSource.gps, 'filter': poly, 'paint': {'line-color': '#1E88E5', 'line-width': 1, 'line-opacity': 0.5}},
+    {'id': 'u-gps-heading', 'type': 'symbol', 'source': UserSource.gps, 'filter': ['all', point, ['has', 'heading']],
+      'layout': {'icon-image': kGpsArrowImage, 'icon-rotate': ['get', 'heading'], 'icon-rotation-alignment': 'map',
+        'icon-allow-overlap': true, 'icon-ignore-placement': true}},
+    {'id': 'u-gps-dot', 'type': 'circle', 'source': UserSource.gps, 'filter': point,
+      'paint': {'circle-radius': 7, 'circle-color': '#1E88E5', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3}},
+  ]);
+  out.userQueryableLayerIds.addAll(['u-ann-point', 'u-ann-line', 'u-ann-fill', 'u-tracks-line']);
 }

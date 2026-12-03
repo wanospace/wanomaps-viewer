@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app.dart';
+import '../app/settings.dart';
+import '../map/offline_basemaps.dart';
 import '../overlays/geo_parsers.dart' show GeoParseException;
 import '../overlays/overlay_store.dart';
 import '../pdf/pdf_reader_screen.dart';
@@ -23,7 +25,7 @@ String humanBytes(int n) {
   return i == 0 ? '$n B' : '${v.toStringAsFixed(1)} ${units[i]}';
 }
 
-const kOpenableExtensions = ['wmp', 'pdf', 'kml', 'kmz', 'gpx', 'geojson', 'json'];
+const kOpenableExtensions = ['wmp', 'pdf', 'kml', 'kmz', 'gpx', 'geojson', 'json', 'mbtiles'];
 
 class ProjectsScreen extends ConsumerWidget {
   const ProjectsScreen({super.key});
@@ -32,6 +34,7 @@ class ProjectsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final projects = ref.watch(projectsProvider).value ?? const <ProjectSummary>[];
     final overlays = ref.watch(overlaysProvider).value ?? const <OverlayItem>[];
+    final hasBasemaps = (ref.watch(offlineBasemapsProvider).value ?? const []).isNotEmpty;
     final mapData = overlays.where((o) => o.onMap).toList();
     final docs = overlays.where((o) => !o.onMap).toList();
     final t = Theme.of(context).textTheme;
@@ -47,7 +50,7 @@ class ProjectsScreen extends ConsumerWidget {
         icon: const Icon(Icons.file_open_outlined),
         label: const Text('Open file'),
       ),
-      body: projects.isEmpty && overlays.isEmpty
+      body: projects.isEmpty && overlays.isEmpty && !hasBasemaps
           ? const _EmptyLibrary()
           : ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 96), children: [
               if (projects.isNotEmpty) header('Projects'),
@@ -56,6 +59,7 @@ class ProjectsScreen extends ConsumerWidget {
               for (final o in mapData) _OverlayTile(o),
               if (docs.isNotEmpty) header('Documents'),
               for (final o in docs) _OverlayTile(o),
+              const _OfflineBasemapsSection(),
             ]),
     );
   }
@@ -159,9 +163,10 @@ Future<void> openAnyFile(BuildContext context, WidgetRef ref) async {
   if (path == null || !context.mounted) return;
   final ext = path.toLowerCase().split('.').last;
   if (ext == 'wmp') return importFromDevice(context, ref, path);
+  if (ext == 'mbtiles') return _importBasemap(context, ref, path);
   if (!kOpenableExtensions.contains(ext)) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Supported: .wmp projects, PDF, KML, KMZ, GPX, GeoJSON. '
+        content: Text('Supported: .wmp projects, PDF, KML, KMZ, GPX, GeoJSON, raster MBTiles (offline basemap). '
             'Aerial photos (ECW, GeoTIFF…) go into a project with WanoMaps Builder.')));
     return;
   }
@@ -208,6 +213,99 @@ Future<void> openAnyFile(BuildContext context, WidgetRef ref) async {
     showOnMap(ref, opened);
   } else {
     await PdfReaderScreen.open(context, opened.pdfPath, opened.name);
+  }
+}
+
+/// A raster MBTiles file becomes an offline basemap (Map → Basemap → Offline).
+Future<void> _importBasemap(BuildContext context, WidgetRef ref, String path) async {
+  final store = await ref.read(offlineBasemapStoreProvider.future);
+  if (!context.mounted) return;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const AlertDialog(content: Row(children: [
+      CircularProgressIndicator(),
+      SizedBox(width: 16),
+      Expanded(child: Text('Copying the offline basemap…')),
+    ])),
+  );
+  String? error;
+  String? id;
+  try {
+    // copying can take a while for large tilesets: off the UI thread
+    final b = await Isolate.run(() => store.import(path));
+    id = 'offline-${b.id}';
+  } on FormatException catch (e) {
+    error = e.message;
+  } catch (e) {
+    error = 'The file could not be opened ($e).';
+  }
+  if (!context.mounted) return;
+  Navigator.of(context).pop();
+  if (error != null) {
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Cannot use this MBTiles file'),
+        content: Text(error!),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+      ),
+    );
+    return;
+  }
+  ref.invalidate(offlineBasemapsProvider);
+  ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: id));
+  ref.read(currentTabProvider.notifier).state = 0;
+  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offline basemap added and selected')));
+}
+
+class _OfflineBasemapsSection extends ConsumerWidget {
+  const _OfflineBasemapsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(offlineBasemapsProvider).value ?? const [];
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
+        child: Text('Offline basemaps', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+      ),
+      for (final b in list)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.download_done),
+            title: Text(b.name),
+            subtitle: Text('Raster MBTiles · zoom ${b.minZoom}–${b.maxZoom}'),
+            onTap: () {
+              ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: 'offline-${b.id}'));
+              ref.read(currentTabProvider.notifier).state = 0;
+            },
+            trailing: IconButton(
+              tooltip: 'Remove',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (c) => AlertDialog(
+                    title: Text('Remove "${b.name}"?'),
+                    content: const Text('The copy on this phone is deleted. The original file is not touched.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
+                    ],
+                  ),
+                );
+                if (ok != true) return;
+                final s = ref.read(settingsProvider);
+                if (s.basemap == 'offline-${b.id}') ref.read(settingsProvider.notifier).update((x) => x.copyWith(basemap: 'osm'));
+                (await ref.read(offlineBasemapStoreProvider.future)).remove(b);
+                ref.invalidate(offlineBasemapsProvider);
+              },
+            ),
+          ),
+        ),
+    ]);
   }
 }
 

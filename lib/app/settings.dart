@@ -21,7 +21,9 @@ class AppSettings {
   final String basemap, esriKey, customUrl, customName;
   final String coordFormat; // dd | dms
 
-  BasemapSettings get basemapSettings => BasemapSettings(esriKey: esriKey, customUrl: customUrl, customName: customName);
+  BasemapSettings get basemapSettings => basemapSettingsWith(const []);
+  BasemapSettings basemapSettingsWith(List<OfflineBasemap> offline) =>
+      BasemapSettings(esriKey: esriKey, customUrl: customUrl, customName: customName, offline: offline);
 
   AppSettings copyWith({String? basemap, String? esriKey, String? customUrl, String? customName, String? coordFormat}) =>
       AppSettings(

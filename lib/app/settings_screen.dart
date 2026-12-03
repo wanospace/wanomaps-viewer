@@ -81,7 +81,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
         header('About'),
         const ListTile(
-          title: Text('WanoMaps Viewer 0.2.0'),
+          title: Text('WanoMaps Viewer 0.3.0'),
           subtitle: Text('Map data: © OpenStreetMap contributors · Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0) · '
               'Esri World Imagery (with your key) · MapLibre · Open Sans (Apache 2.0)'),
         ),

@@ -99,7 +99,19 @@ void main() {
         overlays: [overlay]);
     final layers = (built.style['layers'] as List).cast<Map>();
     final vis = {for (final l in layers.where((l) => '${l['id']}'.startsWith('basemap-'))) l['id']: (l['layout'] as Map)['visibility']};
-    expect(vis, {'basemap-osm': 'none', 'basemap-s2': 'visible'}); // esri/custom need settings
+    // esri/custom need settings; terrain (hillshade) and topo need nothing
+    expect(vis, {'basemap-osm': 'none', 'basemap-s2': 'visible', 'basemap-terrain': 'none', 'basemap-topo': 'none'});
+    final ids = layers.map((l) => '${l['id']}').toList();
+    expect(ids.indexOf('u-gps-dot'), ids.length - 1, reason: 'GPS dot drawn on top');
+    expect(ids.indexOf('u-ann-point'), greaterThan(ids.indexOf('basemap-s2')));
+    final terrain = (built.style['sources'] as Map)['src-basemap-terrain'] as Map;
+    expect(terrain['type'], 'raster-dem');
+    expect(terrain['encoding'], 'terrarium');
+    final off = basemapCatalogue(const BasemapSettings(offline: [OfflineBasemap(id: 'a1', name: 'Site', path: '/x/tiles.mbtiles', maxZoom: 17)]));
+    final ob = off.firstWhere((b) => b.id == 'offline-a1');
+    expect(ob.url, 'mbtiles:///x/tiles.mbtiles');
+    expect(ob.online, isFalse);
+    expect(ob.host, isNull);
     expect(built.style['glyphs'], startsWith('file:///'));
     expect(basemaps.firstWhere((b) => b.id == 'esri').available, isFalse);
     final withKey = basemapCatalogue(const BasemapSettings(esriKey: 'abc'));
