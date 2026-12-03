@@ -5,6 +5,7 @@ analyzer:
     - test/fixtures/**
     - android/**
     - ios/**
+    - parked/**
 linter:
   rules:
     prefer_single_quotes: true

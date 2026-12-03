@@ -1,13 +1,15 @@
 name: wanomaps_viewer
 description: WanoMaps Viewer — mobile GIS viewer for .wmp packages created by WanoMaps Builder.
 publish_to: none
-version: 0.5.0+5
+version: 0.9.0+9
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
   # pinned after verification on Flutter 3.50.1 / Dart 3.14 (sqlite3 3.x bundles its native library)
   flutter_riverpod: ^3.5.0
@@ -23,6 +25,13 @@ dependencies:
   pdfx: ^2.11.1
   geolocator: ^14.0.1
   url_launcher: ^6.3.3
+  sensors_plus: ^7.1.1
+  image_picker: ^1.2.4
+  image: ^4.13.1
+  share_plus: ^13.3.1
+  gal: ^3.0.1
+  supabase_flutter: ^2.18.3
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

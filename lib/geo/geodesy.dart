@@ -9,6 +9,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'utm.dart';
+
 const _a = 6378137.0;
 const _f = 1 / 298.257223563;
 const _b = _a * (1 - _f);
@@ -136,9 +138,17 @@ String formatCoord(double v, bool lat, bool dms) {
   return '$d°${mnt.toString().padLeft(2, '0')}′${sec.toStringAsFixed(2).padLeft(5, '0')}″$h';
 }
 
+/// A position in the user's format: dd | dms | utm.
+String formatPosition(double lon, double lat, String format) => format == 'utm'
+    ? lonLatToUtm(lon, lat).format()
+    : '${formatCoord(lat, true, format == 'dms')}, ${formatCoord(lon, false, format == 'dms')}';
+
 /// Parse a typed coordinate: "-0.5, 117.1", "0.5 117.1", "0°30′N 117°06′E", "117.1 E 0.5 S".
+/// UTM is accepted too: "50N 542624 82178" (see [parseUtm]).
 /// Returns `[lon, lat]` or null. A pair of plain numbers is read as latitude, longitude.
 List<double>? parseCoordinate(String input) {
+  final utm = parseUtm(input);
+  if (utm != null) return utm;
   final s = input.trim().toUpperCase().replaceAll('’', "'").replaceAll('′', "'").replaceAll('″', '"').replaceAll('”', '"');
   final plain = RegExp(r'^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$').firstMatch(s);
   if (plain != null) {

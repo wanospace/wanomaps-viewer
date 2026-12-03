@@ -1,5 +1,75 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.9.0 — Optional membership (Google or email), place name on photos, marker picture symbols
+- **Membership** (`lib/account/`, Supabase Auth): Settings ▸ "Sign in or become a member". Free; Google
+  or email + password, password reset, sign out, delete account. Without an account: at most 2 PDF +
+  WMP files (KML/KMZ/GPX/GeoJSON and offline basemaps unlimited); fire detections and the topographic
+  map are member features. Files above the limit are kept, locked, never deleted. Session in
+  Keystore-backed storage; server keeps only login + a name (RLS, owner-only). Details and the owner's
+  dashboard steps: `docs/accounts_plan.md`; database: `supabase/migrations/`.
+- **Photo stamp**: the "GPS ±N m" text is gone from the picture (it is the phone's own estimate and
+  swings with the sky view; it stays in the EXIF data). In its place: village, district, regency and
+  province from OpenStreetMap Nominatim when online; without signal the line is simply left out.
+  Settings ▸ Map tools ▸ "Write the place name on the photo" (sends the photo position to OSM).
+- **Marker symbols**: 46 picture pins in four groups (places, nature, transport, work & safety) besides
+  the 7 shapes; white sign on the marker colour (dark sign on light colours).
+
+## 0.8.0 — Marker photos with coordinates, generic label preview, more Indonesian
+- **Photos on markers** (`lib/userdata/marker_photos.dart`, `geophoto.dart`, `geophoto_core.dart`): Mark ▸ "Photo at
+  my position" takes a GPS fix, opens the camera and saves the marker with the photo; any marker's details have
+  a Photo button and a strip of thumbnails (full-screen viewer with zoom, Share, Delete).
+  - The photo is **stamped** bottom-left like a timestamp camera: date-time with UTC offset, decimal degrees,
+    DMS, UTM and the source ("GPS ±5 m", or "Marker position (no GPS fix)" — a photo is never labelled with a
+    GPS fix it does not have).
+  - The JPEG carries **EXIF GPS** (lat/lon as DMS rationals, WGS-84 datum, altitude when known, horizontal
+    accuracy, date) and DateTimeOriginal, so gallery and GIS apps place it on a map.
+  - Photos live in the project's `photos/` folder; a copy goes to the phone gallery (album WanoMaps) unless
+    Settings ▸ Map tools ▸ "Also save to the phone gallery" is off. Deleting a marker deletes its photos; the
+    gallery copy is left alone.
+- **Label preview** in Settings shows "Village · River" instead of plantation block codes; WanoMaps stays generic.
+- More screens in Indonesian (marker form, marker details, default marker names, snackbars).
+- Login / premium tiers: planned only, see `docs/accounts_plan.md` (nothing changed in Supabase yet).
+
+## 0.7.0 — Bahasa Indonesia, GPS direction arrow, smooth GPS movement; hotspot-per-block parked
+- **Bahasa Indonesia** (`lib/app/i18n.dart`, `lib/app/i18n_id.dart`): Settings ▸ Language switches app menus and
+  messages between English (default) and Indonesian; Material dialogs follow (flutter_localizations). The
+  English text is the key, so a missing entry shows English instead of nothing; a unit test fails when a
+  `tr()` text has no Indonesian entry. Project content (layer names, attributes, labels) is never translated.
+- **Direction arrow** (`lib/gps/compass.dart`): a triangle in front of the GPS dot shows where the phone points
+  (tilt-compensated compass from accelerometer + magnetometer, read only while GPS is on). When moving faster
+  than 1.5 m/s the GPS course is used instead. Landscape is handled. No arrow when the phone has no
+  magnetometer.
+- **Smooth GPS movement** (`lib/gps/smooth_position.dart`): the dot, accuracy circle and the followed camera glide
+  from one fix to the next over about one fix interval (~30 frames/s), instead of jumping once a second; the
+  arrow turns the short way round. Only the drawing is smoothed — tracks, coordinates and distances use the
+  real fixes, and the dot never runs ahead of the last real fix. While recording, a short line joins the last
+  recorded point to the moving dot.
+- **Hotspots near my blocks removed from WanoMaps** and parked in `parked/dinamikamaps/proximity/` for
+  DinamikaMaps (`.dmp`), which will ship a plantation base dataset. WanoMaps stays generic: imported WMP/PDF
+  need not have block labels or share one area.
+
+## 0.6.0 — Settings menu, readable block labels, three ways to place a marker, UTM (hotspots near blocks moved out in 0.7.0)
+- **Settings as a menu** (`lib/app/settings_screen.dart`): main page lists Appearance, Map tools, Battery & data,
+  Privacy & security, Language, Storage, Advanced, About; each opens its own page. Privacy & security shows
+  the real location permission (change in Android settings) and what leaves the phone. Language: English
+  only for now (Bahasa Indonesia listed as not available yet).
+- **Readable WMP labels** (`lib/map/style_builder.dart`): QGIS label sizes (e.g. 5.5 pt → 7.3 px) are raised
+  to at least 10 px and scaled by the new *Label size* setting (Small / Normal / Large). Import report now
+  warns when QGIS labels are switched on but the package has none (packages from Builder before 0.7.0).
+- **Marker sources** (`lib/userdata/mark_sources.dart`): Mark asks (or uses the default from Map tools)
+  *At the crosshair*, *At my GPS position* (waits for a fresh fix, shows accuracy, stored in the notes) or
+  *Enter coordinates* (decimal, DMS or UTM, live preview in all three; *Show* only flies there, *Add
+  marker* saves it). Long-press Mark always asks.
+- **UTM** (`lib/geo/utm.dart`): WGS 84 UTM to/from lat/long (Krüger series), typed UTM like `50N 542624 82179`
+  in search and the coordinate dialog, UTM as a third centre-coordinate format, UTM row in marker details.
+  Checked against the X_UTM/Y_UTM fields of the real block layer (< 0.5 m).
+- **Hotspots near my blocks** (`lib/intel/proximity*.dart`): picks polygon layers with a block field
+  (BLOK/AFDELING auto-detected), counts FIRMS detections inside or within 0.5 / 1 / 2 / 5 km per block,
+  nearest block in the detection sheet, tap a block to fly to it, count in the fire pill. Distances use the
+  pixel centre; the card says "inside" is not a confirmed fire. No report is shown until fire data has
+  actually been received (never "no detection" for missing data). Blocks load in a background isolate from
+  the simplified display copy (compact Float64 rings) to stay within phone memory.
+
 ## 0.5.0 — Intelligence Stage 1 (foundation) + first dataset: fire detections
 - **Design system** (`lib/app/theme.dart`): neutral white/grey and deep-charcoal surfaces (not pure black),
   one teal accent, thin borders instead of shadows, smaller radii; semantic data colours

@@ -1,3 +1,4 @@
+import '../account/limits.dart';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -13,6 +14,7 @@ import '../overlays/overlay_store.dart';
 import '../pdf/pdf_reader_screen.dart';
 import 'import_service.dart';
 import 'project_library.dart';
+import '../app/i18n.dart';
 
 String humanBytes(int n) {
   const units = ['B', 'KB', 'MB', 'GB'];
@@ -40,15 +42,15 @@ class ProjectsScreen extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     Widget header(String text) => Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
-          child: Text(text, style: t.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+          child: Text(tr(text), style: t.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
         );
     return Scaffold(
-      appBar: AppBar(title: const Text('Library')),
+      appBar: AppBar(title: Text(tr('Library'))),
       floatingActionButton: FloatingActionButton.extended(
         shape: const StadiumBorder(),
         onPressed: () => openAnyFile(context, ref),
         icon: const Icon(Icons.file_open_outlined),
-        label: const Text('Open file'),
+        label: Text(tr('Open file')),
       ),
       body: projects.isEmpty && overlays.isEmpty && !hasBasemaps
           ? const _EmptyLibrary()
@@ -77,10 +79,10 @@ class _EmptyLibrary extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.layers_outlined, size: 56, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 16),
-          Text('Nothing here yet', style: t.titleLarge),
+          Text(tr('Nothing here yet'), style: t.titleLarge),
           const SizedBox(height: 8),
-          Text('Open a WanoMaps project (.wmp), a PDF map or document, or GPS data (KML, KMZ, GPX, GeoJSON). '
-              'Everything is stored on this device and works offline.', textAlign: TextAlign.center, style: t.bodyMedium),
+          Text(tr('Open a WanoMaps project (.wmp), a PDF map or document, or GPS data (KML, KMZ, GPX, GeoJSON). '
+              'Everything is stored on this device and works offline.'), textAlign: TextAlign.center, style: t.bodyMedium),
         ]),
       ),
     );
@@ -94,29 +96,35 @@ class _OverlayTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final (icon, subtitle) = switch (o.kind) {
-      OverlayKind.vector => (Icons.place_outlined, '${o.featureCount} features · ${o.sourceFile}'),
-      OverlayKind.geopdf => (Icons.map_outlined, 'PDF map · ${o.pageCount} page(s)'),
-      OverlayKind.pdf => (Icons.picture_as_pdf_outlined, 'PDF · ${o.pageCount} page(s)'),
+      OverlayKind.vector => (Icons.place_outlined, '${trf('{n} features', {'n': o.featureCount})} · ${o.sourceFile}'),
+      OverlayKind.geopdf => (Icons.map_outlined, trf('PDF map · {n} page(s)', {'n': o.pageCount})),
+      OverlayKind.pdf => (Icons.picture_as_pdf_outlined, trf('PDF · {n} page(s)', {'n': o.pageCount})),
     };
+    final locked = ref.watch(lockedFilesProvider).contains(overlayKey(o));
+    Future<bool> may() => mayOpenFile(context, ref, overlayKey(o));
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+        leading: Icon(locked ? Icons.lock_outline : icon, color: Theme.of(context).colorScheme.primary),
         title: Text(o.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text(subtitle),
-        onTap: () => o.onMap ? showOnMap(ref, o) : PdfReaderScreen.open(context, o.pdfPath, o.name),
+        subtitle: Text(locked ? '$subtitle · ${tr('locked')}' : subtitle),
+        onTap: () async {
+          if (!await may() || !context.mounted) return;
+          o.onMap ? showOnMap(ref, o) : PdfReaderScreen.open(context, o.pdfPath, o.name);
+        },
         trailing: PopupMenuButton<String>(
           onSelected: (v) async {
+            if ((v == 'map' || v == 'read') && (!await may() || !context.mounted)) return;
             if (v == 'map') showOnMap(ref, o);
             if (v == 'read') PdfReaderScreen.open(context, o.pdfPath, o.name);
             if (v == 'notes') _showNotes(context, o);
             if (v == 'remove') await _remove(context, ref, o);
           },
           itemBuilder: (_) => [
-            if (o.onMap) const PopupMenuItem(value: 'map', child: Text('Show on map')),
-            if (o.kind != OverlayKind.vector) const PopupMenuItem(value: 'read', child: Text('Read document')),
-            if (o.notes.isNotEmpty) const PopupMenuItem(value: 'notes', child: Text('Import notes')),
-            const PopupMenuItem(value: 'remove', child: Text('Remove from device')),
+            if (o.onMap) PopupMenuItem(value: 'map', child: Text(tr('Show on map'))),
+            if (o.kind != OverlayKind.vector) PopupMenuItem(value: 'read', child: Text(tr('Read document'))),
+            if (o.notes.isNotEmpty) PopupMenuItem(value: 'notes', child: Text(tr('Import notes'))),
+            PopupMenuItem(value: 'remove', child: Text(tr('Remove from device'))),
           ],
         ),
       ),
@@ -143,11 +151,11 @@ Future<void> _remove(BuildContext context, WidgetRef ref, OverlayItem o) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
-      title: const Text('Remove from device?'),
+      title: Text(tr('Remove from device?')),
       content: Text('"${o.name}" will be removed from WanoMaps. The original file is not affected.'),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Remove'))),
       ],
     ),
   );
@@ -162,12 +170,14 @@ Future<void> openAnyFile(BuildContext context, WidgetRef ref) async {
   final path = picked.isEmpty ? null : picked.single.path;
   if (path == null || !context.mounted) return;
   final ext = path.toLowerCase().split('.').last;
+  if ((ext == 'wmp' || ext == 'pdf') && !await mayAddLimitedFile(context, ref)) return;
+  if (!context.mounted) return;
   if (ext == 'wmp') return importFromDevice(context, ref, path);
   if (ext == 'mbtiles') return _importBasemap(context, ref, path);
   if (!kOpenableExtensions.contains(ext)) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Supported: .wmp projects, PDF, KML, KMZ, GPX, GeoJSON, raster MBTiles (offline basemap). '
-            'Aerial photos (ECW, GeoTIFF…) go into a project with WanoMaps Builder.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('Supported: .wmp projects, PDF, KML, KMZ, GPX, GeoJSON, raster MBTiles (offline basemap). '
+            'Aerial photos (ECW, GeoTIFF…) go into a project with WanoMaps Builder.'))));
     return;
   }
   showDialog<void>(
@@ -198,9 +208,9 @@ Future<void> openAnyFile(BuildContext context, WidgetRef ref) async {
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Cannot open file'),
+        title: Text(tr('Cannot open file')),
         content: Text(error ?? 'Unknown error'),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('OK')))],
       ),
     );
     return;
@@ -223,10 +233,10 @@ Future<void> _importBasemap(BuildContext context, WidgetRef ref, String path) as
   showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const AlertDialog(content: Row(children: [
+    builder: (_) => AlertDialog(content: Row(children: [
       CircularProgressIndicator(),
       SizedBox(width: 16),
-      Expanded(child: Text('Copying the offline basemap…')),
+      Expanded(child: Text(tr('Copying the offline basemap…'))),
     ])),
   );
   String? error;
@@ -246,9 +256,9 @@ Future<void> _importBasemap(BuildContext context, WidgetRef ref, String path) as
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Cannot use this MBTiles file'),
+        title: Text(tr('Cannot use this MBTiles file')),
         content: Text(error!),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('OK')))],
       ),
     );
     return;
@@ -256,7 +266,7 @@ Future<void> _importBasemap(BuildContext context, WidgetRef ref, String path) as
   ref.invalidate(offlineBasemapsProvider);
   ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: id));
   ref.read(currentTabProvider.notifier).state = 0;
-  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Offline basemap added and selected')));
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Offline basemap added and selected'))));
 }
 
 class _OfflineBasemapsSection extends ConsumerWidget {
@@ -269,7 +279,7 @@ class _OfflineBasemapsSection extends ConsumerWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
-        child: Text('Offline basemaps', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+        child: Text(tr('Offline basemaps'), style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
       ),
       for (final b in list)
         Card(
@@ -282,17 +292,17 @@ class _OfflineBasemapsSection extends ConsumerWidget {
               ref.read(currentTabProvider.notifier).state = 0;
             },
             trailing: IconButton(
-              tooltip: 'Remove',
+              tooltip: tr('Remove'),
               icon: const Icon(Icons.delete_outline),
               onPressed: () async {
                 final ok = await showDialog<bool>(
                   context: context,
                   builder: (c) => AlertDialog(
                     title: Text('Remove "${b.name}"?'),
-                    content: const Text('The copy on this phone is deleted. The original file is not touched.'),
+                    content: Text(tr('The copy on this phone is deleted. The original file is not touched.')),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
+                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+                      FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Remove'))),
                     ],
                   ),
                 );
@@ -317,10 +327,13 @@ class _ProjectCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final thumb = s.thumbnailFile;
+    final locked = ref.watch(lockedFilesProvider).contains(projectKey(s));
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => openProject(ref, s),
+        onTap: () async {
+          if (await mayOpenFile(context, ref, projectKey(s))) openProject(ref, s);
+        },
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -337,13 +350,16 @@ class _ProjectCard extends ConsumerWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.name, style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+                Row(children: [
+                  if (locked) Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.lock_outline, size: 18, color: scheme.primary)),
+                  Expanded(child: Text(s.name, style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                ]),
                 const SizedBox(height: 4),
-                Text('${s.layers} layers · ${s.features} features · ${humanBytes(s.packageSize)}',
+                Text('${trf('{n} layers', {'n': s.layers})} · ${trf('{n} features', {'n': s.features})} · ${humanBytes(s.packageSize)}',
                     style: Theme.of(context).textTheme.bodySmall),
                 Wrap(spacing: 6, children: [
                   if (s.documents > 0) Chip(label: Text('${s.documents} docs'), visualDensity: VisualDensity.compact),
-                  if (s.tilesets > 0) const Chip(label: Text('Offline tiles'), visualDensity: VisualDensity.compact),
+                  if (s.tilesets > 0) Chip(label: Text(tr('Offline tiles')), visualDensity: VisualDensity.compact),
                   if (s.problems > 0)
                     ActionChip(
                       avatar: const Icon(Icons.info_outline, size: 16),
@@ -360,10 +376,10 @@ class _ProjectCard extends ConsumerWidget {
                 if (v == 'report') showReport(context, s.name, s.report);
                 if (v == 'remove') await removeProject(context, ref, s);
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'info', child: Text('Project info')),
-                PopupMenuItem(value: 'report', child: Text('Import report')),
-                PopupMenuItem(value: 'remove', child: Text('Remove from device')),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'info', child: Text(tr('Project info'))),
+                PopupMenuItem(value: 'report', child: Text(tr('Import report'))),
+                PopupMenuItem(value: 'remove', child: Text(tr('Remove from device'))),
               ],
             ),
           ]),
@@ -385,10 +401,10 @@ Future<void> importFromDevice(BuildContext context, WidgetRef ref, String path) 
   showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const AlertDialog(content: Row(children: [
+    builder: (_) => AlertDialog(content: Row(children: [
       CircularProgressIndicator(),
       SizedBox(width: 16),
-      Expanded(child: Text('Checking and unpacking the project…')),
+      Expanded(child: Text(tr('Checking and unpacking the project…'))),
     ])),
   );
   final root = library.root;
@@ -409,11 +425,11 @@ Future<void> removeProject(BuildContext context, WidgetRef ref, ProjectSummary s
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
-      title: const Text('Remove project?'),
+      title: Text(tr('Remove project?')),
       content: Text('"${s.name}" will be removed from this device. The original .wmp file is not affected.'),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Remove'))),
       ],
     ),
   );
@@ -468,7 +484,7 @@ Future<void> showReport(BuildContext context, String title, List<ImportItem> ite
       initialChildSize: 0.6,
       builder: (_, controller) => ListView(controller: controller, padding: const EdgeInsets.only(bottom: 24), children: [
         ListTile(title: Text(title, style: Theme.of(context).textTheme.titleLarge),
-            subtitle: const Text('Every component of the package and what happened to it')),
+            subtitle: Text(tr('Every component of the package and what happened to it'))),
         for (final i in items)
           ListTile(leading: Icon(icon(i.status), color: color(i.status)), title: Text(i.component), subtitle: Text(i.message)),
       ]),

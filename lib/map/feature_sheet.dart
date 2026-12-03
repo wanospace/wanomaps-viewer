@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../wmp/gpkg_reader.dart';
 import '../wmp/wmp_manifest.dart';
+import '../app/i18n.dart';
 
 const _verification = {
   'unverified': 'Unverified',
@@ -93,7 +94,7 @@ class _FeatureView extends StatelessWidget {
         ),
       if (docs.isNotEmpty) ...[
         const Divider(height: 24),
-        Text('Documents', style: t.titleSmall),
+        Text(tr('Documents'), style: t.titleSmall),
         for (final d in docs)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -114,7 +115,7 @@ class _FeatureView extends StatelessWidget {
   Future<void> _open(BuildContext context, WmpDocument d) async {
     final path = p.joinAll([projectDir, ...d.assetPath.split('/')]);
     if (!File(path).existsSync()) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Document file is missing.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Document file is missing.'))));
       return;
     }
     final r = await OpenFilex.open(path, type: d.mediaType);

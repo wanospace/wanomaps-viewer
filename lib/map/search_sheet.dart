@@ -13,6 +13,7 @@ import '../userdata/providers.dart';
 import '../wmp/gpkg_reader.dart';
 import '../wmp/wmp_manifest.dart';
 import 'map_target.dart';
+import '../app/i18n.dart';
 
 class _Hit {
   const _Hit(this.icon, this.title, this.subtitle, this.resolve);
@@ -162,7 +163,7 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
               onSubmitted: (_) => _online(),
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
-                hintText: 'Place, address, coordinate, marker, feature…',
+                hintText: tr('Place, address, coordinate, marker, feature…'),
                 border: const OutlineInputBorder(),
                 suffixIcon: _q.text.isEmpty
                     ? null
@@ -176,9 +177,9 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
           Expanded(
             child: ListView(children: [
               if (_q.text.trim().isEmpty)
-                const ListTile(
+                ListTile(
                   leading: Icon(Icons.info_outline),
-                  title: Text('Search tips'),
+                  title: Text(tr('Search tips')),
                   subtitle: Text('Coordinates: -6.2088, 106.8456 or 6°12\'31"S 106°50\'44"E\n'
                       'Your markers, project layers and feature attributes are searched on the phone.\n'
                       'Places and addresses are searched online (OpenStreetMap Nominatim) when you press Search '
@@ -199,12 +200,12 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
                 ListTile(
                   leading: _busy ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.public),
                   title: Text('Search places online for "${_q.text.trim()}"'),
-                  subtitle: const Text('Needs internet · OpenStreetMap Nominatim'),
+                  subtitle: Text(tr('Needs internet · OpenStreetMap Nominatim')),
                   onTap: _busy ? null : _online,
                 ),
                 if (_onlineError != null)
                   ListTile(leading: Icon(Icons.cloud_off, color: Theme.of(context).colorScheme.error), title: Text(_onlineError!)),
-                if (_places != null && _places!.isEmpty) const ListTile(title: Text('No places found')),
+                if (_places != null && _places!.isEmpty) ListTile(title: Text(tr('No places found'))),
                 for (final pl in _places ?? const <Place>[])
                   ListTile(
                     leading: const Icon(Icons.location_on_outlined),
@@ -221,7 +222,7 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
                 if (_places != null)
                   Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text('Search results © OpenStreetMap contributors, ODbL', style: t.bodySmall),
+                    child: Text(tr('Search results © OpenStreetMap contributors, ODbL'), style: t.bodySmall),
                   ),
               ],
             ]),

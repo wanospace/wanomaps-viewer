@@ -5,6 +5,7 @@
 library;
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:path/path.dart' as p;
 
@@ -44,6 +45,7 @@ BuiltStyle buildProjectStyle({
   List<OverlayItem> overlays = const [],
   Set<String> hiddenOverlays = const {},
   Map<String, bool> visibilityOverrides = const {},
+  double labelScale = 1.25,
 }) {
   final out = BuiltStyle();
   final sources = <String, Object?>{};
@@ -101,7 +103,7 @@ BuiltStyle buildProjectStyle({
   }
 
   if (manifest != null && projectDir != null) {
-    _addProject(out, sources, layers, projectDir, manifest, styles, visibilityOverrides);
+    _addProject(out, sources, layers, projectDir, manifest, styles, visibilityOverrides, labelScale);
   }
 
   // GPS / GIS files on top
@@ -168,7 +170,7 @@ BuiltStyle buildProjectStyle({
 }
 
 void _addProject(BuiltStyle out, Map<String, Object?> sources, List<Map<String, Object?>> layers, String projectDir,
-    WmpManifest manifest, Map<String, dynamic> styles, Map<String, bool> visibilityOverrides) {
+    WmpManifest manifest, Map<String, dynamic> styles, Map<String, bool> visibilityOverrides, double labelScale) {
   final effective = effectiveVisibility(manifest);
   for (final layer in manifest.layers) {
     // drawing order bottom → top
@@ -213,6 +215,7 @@ void _addProject(BuiltStyle out, Map<String, Object?> sources, List<Map<String, 
         if (l['type'] == 'symbol' && layout.containsKey('text-field')) {
           final bold = (layout['text-font'] as List?)?.any((f) => '$f'.contains('Bold')) ?? false;
           layout['text-font'] = bold ? kLabelFontBold : kLabelFont;
+          layout['text-size'] = readableLabelSize((layout['text-size'] as num?)?.toDouble(), labelScale);
         }
         layers.add({...l, 'layout': layout});
         ids.add(l['id'] as String);
@@ -222,6 +225,14 @@ void _addProject(BuiltStyle out, Map<String, Object?> sources, List<Map<String, 
     out.mapLayerIds[layer.uid] = ids;
   }
 }
+
+/// Smallest label size drawn on the phone (px) before the user's scale is applied.
+const kMinLabelPx = 10.0;
+
+/// QGIS label sizes are made for print (a 5.5 pt label becomes 7 px): raise them to a readable
+/// minimum, then apply the user's label size setting.
+double readableLabelSize(double? px, double scale) =>
+    double.parse((math.max(px ?? 12, kMinLabelPx) * scale).toStringAsFixed(2));
 
 /// Effective visibility: a layer is visible only if it and all ancestor groups are visible (spec §7).
 Map<String, bool> effectiveVisibility(WmpManifest m) {
@@ -296,6 +307,8 @@ void addUserLayers(BuiltStyle out, Map<String, Object?> sources, List<Map<String
         'circle-color': ['case', ['==', ['get', 'sel'], true], '#FF6D00', '#FFFFFF'],
         'circle-stroke-color': '#2962FF', 'circle-stroke-width': 3,
       }},
+    {'id': 'u-gps-tail', 'type': 'line', 'source': UserSource.gps, 'filter': ['==', ['geometry-type'], 'LineString'], 'layout': round,
+      'paint': {'line-color': '#D81B60', 'line-width': 5}},
     {'id': 'u-gps-acc', 'type': 'fill', 'source': UserSource.gps, 'filter': poly, 'paint': {'fill-color': '#1E88E5', 'fill-opacity': 0.12}},
     {'id': 'u-gps-acc-line', 'type': 'line', 'source': UserSource.gps, 'filter': poly, 'paint': {'line-color': '#1E88E5', 'line-width': 1, 'line-opacity': 0.5}},
     {'id': 'u-gps-heading', 'type': 'symbol', 'source': UserSource.gps, 'filter': ['all', point, ['has', 'heading']],

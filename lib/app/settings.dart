@@ -12,6 +12,9 @@ import '../map/basemaps.dart';
 /// Map tools that can be switched off to keep the screen (and the phone) light.
 const kAllTools = ['mark', 'measure', 'draw', 'track', 'route'];
 
+/// Coordinate display formats, in the order the map readout cycles through them.
+String nextCoordFormat(String f) => switch (f) { 'dd' => 'dms', 'dms' => 'utm', _ => 'dd' };
+
 /// User settings, stored as one small JSON file (no extra plugin).
 class AppSettings {
   const AppSettings({
@@ -23,6 +26,11 @@ class AppSettings {
     this.tools = kAllTools,
     this.onlineServices = true,
     this.batterySaver = false,
+    this.labelSize = 'normal',
+    this.markerSource = 'ask',
+    this.language = 'en',
+    this.photoToGallery = true,
+    this.photoPlaceName = true,
   });
 
   final String basemap, customUrl, customName;
@@ -33,6 +41,16 @@ class AppSettings {
   final bool onlineServices;
   /// Lighter GPS while only viewing (fix every 3 s / 3 m). Recording is never affected.
   final bool batterySaver;
+  /// Size of project labels on the map: small | normal | large. QGIS sizes are made for print and
+  /// are often tiny on a phone, so labels never go below a readable minimum.
+  final String labelSize;
+  /// What the Mark button does: ask | crosshair | gps.
+  final String markerSource;
+  final bool photoPlaceName; // marker photos: print the place name (asks OpenStreetMap Nominatim)
+  final bool photoToGallery; // marker photos: also save a copy to the phone gallery (album WanoMaps)
+  final String language; // 'en' | 'id' (app text only; project content is shown as made)
+
+  double get labelScale => switch (labelSize) { 'small' => 1.0, 'large' => 1.6, _ => 1.25 };
 
   bool tool(String id) => tools.contains(id) && (id != 'route' || onlineServices);
 
@@ -51,6 +69,11 @@ class AppSettings {
     List<String>? tools,
     bool? onlineServices,
     bool? batterySaver,
+    String? labelSize,
+    String? markerSource,
+    String? language,
+    bool? photoToGallery,
+    bool? photoPlaceName,
   }) =>
       AppSettings(
         basemap: basemap ?? this.basemap,
@@ -61,6 +84,11 @@ class AppSettings {
         tools: tools ?? this.tools,
         onlineServices: onlineServices ?? this.onlineServices,
         batterySaver: batterySaver ?? this.batterySaver,
+        labelSize: labelSize ?? this.labelSize,
+        markerSource: markerSource ?? this.markerSource,
+        language: language ?? this.language,
+        photoToGallery: photoToGallery ?? this.photoToGallery,
+        photoPlaceName: photoPlaceName ?? this.photoPlaceName,
       );
 
   Map<String, Object?> toJson() => {
@@ -72,6 +100,11 @@ class AppSettings {
         'tools': tools,
         'online_services': onlineServices,
         'battery_saver': batterySaver,
+        'label_size': labelSize,
+        'marker_source': markerSource,
+        'language': language,
+        'photo_to_gallery': photoToGallery,
+        'photo_place_name': photoPlaceName,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -84,6 +117,11 @@ class AppSettings {
         tools: j['tools'] is List ? [for (final t in j['tools'] as List) '$t'] : kAllTools,
         onlineServices: j['online_services'] as bool? ?? true,
         batterySaver: j['battery_saver'] as bool? ?? false,
+        labelSize: j['label_size'] as String? ?? 'normal',
+        markerSource: j['marker_source'] as String? ?? 'ask',
+        language: j['language'] == 'id' ? 'id' : 'en',
+        photoToGallery: j['photo_to_gallery'] as bool? ?? true,
+        photoPlaceName: j['photo_place_name'] as bool? ?? true,
       );
 }
 

@@ -5,11 +5,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/settings.dart';
 import '../geo/geodesy.dart';
+import '../geo/utm.dart';
 import '../gps/location.dart';
 import '../map/map_images.dart';
 import 'annotation.dart';
+import 'marker_photos.dart';
 import 'export_ui.dart';
 import 'providers.dart';
+import '../app/i18n.dart';
 
 String _stamp(DateTime t) {
   String two(int v) => v.toString().padLeft(2, '0');
@@ -31,7 +34,7 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
       child: StatefulBuilder(builder: (c, setState) {
         final t = Theme.of(c).textTheme;
-        Widget label(String s) => Padding(padding: const EdgeInsets.only(top: 14, bottom: 6), child: Text(s, style: t.labelLarge));
+        Widget label(String s) => Padding(padding: const EdgeInsets.only(top: 14, bottom: 6), child: Text(tr(s), style: t.labelLarge));
         final isMarker = a.kind == AnnotationKind.marker;
         return SafeArea(
           child: SingleChildScrollView(
@@ -42,7 +45,7 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
               TextField(
                 controller: name,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(labelText: 'Name', hintText: a.displayName, border: const OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('Name'), hintText: a.displayName, border: const OutlineInputBorder()),
               ),
               if (isMarker) ...[
                 label('Category'),
@@ -50,7 +53,7 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
                   for (final cat in kMarkerCategories)
                     ChoiceChip(
                       avatar: MarkerSymbolIcon(symbol: cat.symbol, color: cat.color, size: 18),
-                      label: Text(cat.label),
+                      label: Text(tr(cat.label)),
                       selected: a.category == cat.id,
                       onSelected: (_) => setState(() {
                         // picking a category applies its default look; symbol/colour can still be changed
@@ -61,16 +64,14 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
                     ),
                 ]),
                 label('Symbol'),
-                Wrap(spacing: 6, children: [
-                  for (final s in kMarkerSymbols)
-                    ChoiceChip(
-                      label: MarkerSymbolIcon(symbol: s, color: a.color, size: 22),
-                      tooltip: s,
-                      selected: a.symbol == s,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() => a.symbol = s),
-                    ),
-                ]),
+                _SymbolGrid(ids: kMarkerSymbols, selected: a.symbol, color: a.color, onPick: (s) => setState(() => a.symbol = s)),
+                for (final (group, ids) in kMarkerIconGroups) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 4),
+                    child: Text(tr(group), style: t.labelMedium?.copyWith(color: Theme.of(c).colorScheme.onSurfaceVariant)),
+                  ),
+                  _SymbolGrid(ids: ids, selected: a.symbol, color: a.color, onPick: (s) => setState(() => a.symbol = s)),
+                ],
               ],
               label('Colour'),
               Wrap(spacing: 8, runSpacing: 8, children: [
@@ -103,7 +104,7 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
                 minLines: 1,
                 maxLines: 4,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('Description'), border: OutlineInputBorder()),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -111,12 +112,12 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
                 minLines: 2,
                 maxLines: 6,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: 'Notes', border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('Notes'), border: OutlineInputBorder()),
               ),
               const SizedBox(height: 16),
               Row(children: [
                 const Spacer(),
-                TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
                 const SizedBox(width: 8),
                 FilledButton(
                   onPressed: () {
@@ -126,7 +127,7 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
                       ..notes = notes.text.trim();
                     Navigator.pop(c, a);
                   },
-                  child: const Text('Save'),
+                  child: Text(tr('Save')),
                 ),
               ]),
             ]),
@@ -137,8 +138,9 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
   );
 }
 
-/// "Add Marker at Center": the marker goes exactly under the crosshair.
-Future<Annotation?> addMarkerAt(BuildContext context, WidgetRef ref, List<double> lonLat) async {
+/// New marker at [lonLat] (crosshair, GPS fix or typed coordinate); [notes] records where the
+/// position came from.
+Future<Annotation?> addMarkerAt(BuildContext context, WidgetRef ref, List<double> lonLat, {String notes = '', List<String> photos = const []}) async {
   final cat = kMarkerCategories.first;
   final draft = Annotation(
     id: newId(),
@@ -148,8 +150,10 @@ Future<Annotation?> addMarkerAt(BuildContext context, WidgetRef ref, List<double
     category: cat.id,
     symbol: cat.symbol,
     color: cat.color,
+    notes: notes,
+    photos: [...photos],
   );
-  final a = await showAnnotationForm(context, draft, title: 'New marker');
+  final a = await showAnnotationForm(context, draft, title: tr('New marker'));
   if (a == null) return null;
   ref.read(annotationsProvider.notifier).upsert(a);
   return a;
@@ -166,7 +170,7 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
     showDragHandle: true,
     builder: (c) => Consumer(builder: (c, ref, _) {
       final a = ref.watch(annotationsProvider).where((x) => x.id == id).firstOrNull;
-      if (a == null) return const SizedBox(height: 80, child: Center(child: Text('Deleted')));
+      if (a == null) return SizedBox(height: 80, child: Center(child: Text(tr('Deleted'))));
       final dms = ref.watch(settingsProvider).coordFormat == 'dms';
       final gps = ref.watch(locationProvider);
       final t = Theme.of(c).textTheme;
@@ -182,10 +186,10 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.copy, size: 18),
-                  tooltip: 'Copy',
+                  tooltip: tr('Copy'),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: v));
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Copied'))));
                   },
                 ),
             ]),
@@ -209,7 +213,7 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
           ]),
           Text(
               switch (a.kind) {
-                AnnotationKind.marker => categoryOf(a.category).label,
+                AnnotationKind.marker => tr(categoryOf(a.category).label),
                 AnnotationKind.drawing => 'Drawing',
                 AnnotationKind.measurement => 'Saved measurement',
               },
@@ -218,7 +222,7 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
           Wrap(spacing: 8, runSpacing: 4, children: [
             FilledButton.tonalIcon(
               icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Edit'),
+              label: Text(tr('Edit')),
               onPressed: () async {
                 final e = await showAnnotationForm(c, a, title: 'Edit ${a.displayName}');
                 if (e != null) ref.read(annotationsProvider.notifier).upsert(e);
@@ -227,36 +231,36 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
             if (pt != null)
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.navigation_outlined, size: 18),
-                label: const Text('Navigate'),
+                label: Text(tr('Navigate')),
                 onPressed: () => _navigate(context, pt, a.displayName),
               ),
             OutlinedButton.icon(
               icon: const Icon(Icons.center_focus_strong_outlined, size: 18),
-              label: const Text('Show'),
+              label: Text(tr('Show')),
               onPressed: () => Navigator.pop(c, AnnotationAction.zoomTo),
             ),
             OutlinedButton.icon(
               icon: Icon(isPoint ? Icons.open_with : Icons.edit_location_alt_outlined, size: 18),
-              label: Text(isPoint ? 'Move to centre' : 'Edit shape'),
+              label: Text(tr(isPoint ? 'Move to centre' : 'Edit shape')),
               onPressed: () => Navigator.pop(c, isPoint ? AnnotationAction.moveToCenter : AnnotationAction.editShape),
             ),
             OutlinedButton.icon(
               icon: const Icon(Icons.ios_share, size: 18),
-              label: const Text('Export'),
+              label: Text(tr('Export')),
               onPressed: () => exportUserData(context, annotations: [a], baseName: a.displayName),
             ),
             OutlinedButton.icon(
               icon: Icon(Icons.delete_outline, size: 18, color: Theme.of(c).colorScheme.error),
-              label: Text('Delete', style: TextStyle(color: Theme.of(c).colorScheme.error)),
+              label: Text(tr('Delete'), style: TextStyle(color: Theme.of(c).colorScheme.error)),
               onPressed: () async {
                 final ok = await showDialog<bool>(
                   context: c,
                   builder: (d) => AlertDialog(
                     title: Text('Delete "${a.displayName}"?'),
-                    content: const Text('It is removed from this device. This cannot be undone.'),
+                    content: Text(tr('It is removed from this device. This cannot be undone.')),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
-                      FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete')),
+                      TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Cancel'))),
+                      FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr('Delete'))),
                     ],
                   ),
                 );
@@ -267,10 +271,15 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
               },
             ),
           ]),
+          if (pt != null && a.kind == AnnotationKind.marker) ...[
+            const SizedBox(height: 12),
+            MarkerPhotoStrip(annotation: a),
+          ],
           const Divider(height: 24),
           if (pt != null) ...[
             row('Latitude', formatCoord(pt[1], true, dms), copy: true),
             row('Longitude', formatCoord(pt[0], false, dms), copy: true),
+            row('UTM (WGS 84)', lonLatToUtm(pt[0], pt[1]).format(), copy: true),
             if (here != null) row('From you', '${formatDistance(distance(here, pt))} · bearing ${bearing(here, pt).round()}°'),
             if (here == null) row('From you', 'Turn on My location to see distance and bearing'),
           ],
@@ -305,6 +314,37 @@ Future<void> _navigate(BuildContext context, List<double> lonLat, String label) 
     } catch (_) {}
   }
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No navigation or browser app found on this device.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('No navigation or browser app found on this device.'))));
+  }
+}
+
+/// Square buttons, one per marker symbol, in the marker colour.
+class _SymbolGrid extends StatelessWidget {
+  const _SymbolGrid({required this.ids, required this.selected, required this.color, required this.onPick});
+  final List<String> ids;
+  final String selected, color;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final s in ids)
+        InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => onPick(s),
+          child: Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: s == selected ? cs.secondaryContainer : null,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: s == selected ? cs.primary : cs.outlineVariant, width: s == selected ? 2 : 1),
+            ),
+            child: MarkerSymbolIcon(symbol: s, color: color, size: 30),
+          ),
+        ),
+    ]);
   }
 }

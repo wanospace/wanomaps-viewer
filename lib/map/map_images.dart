@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../userdata/annotation.dart' show kMarkerIconIds;
+
 /// Icons drawn on the phone (no image assets): user marker symbols and the GPS heading arrow.
 /// Rendered at 2× so they stay sharp; registered on the map with `addImage` when first needed.
 
@@ -21,26 +23,109 @@ Future<Uint8List> _png(int w, int h, void Function(Canvas c) draw) async {
   return data!.buffer.asUint8List();
 }
 
+/// Signs drawn inside picture pins (ids from `kMarkerIconGroups`).
+const kMarkerIcons = <String, IconData>{
+  'home': Icons.home,
+  'building': Icons.apartment,
+  'office': Icons.business,
+  'school': Icons.school,
+  'hospital': Icons.local_hospital,
+  'mosque': Icons.mosque,
+  'church': Icons.church,
+  'shop': Icons.storefront,
+  'food': Icons.restaurant,
+  'fuel': Icons.local_gas_station,
+  'parking': Icons.local_parking,
+  'toilet': Icons.wc,
+  'camp': Icons.cabin,
+  'tree': Icons.park,
+  'forest': Icons.forest,
+  'grass': Icons.grass,
+  'farm': Icons.agriculture,
+  'water': Icons.water_drop,
+  'river': Icons.waves,
+  'peak': Icons.landscape,
+  'animal': Icons.pets,
+  'fire': Icons.local_fire_department,
+  'flood': Icons.flood,
+  'car': Icons.directions_car,
+  'truck': Icons.local_shipping,
+  'boat': Icons.directions_boat,
+  'plane': Icons.flight,
+  'road': Icons.add_road,
+  'trail': Icons.hiking,
+  'gate': Icons.fence,
+  'warning': Icons.warning,
+  'danger': Icons.do_not_disturb_on,
+  'info': Icons.info,
+  'question': Icons.help,
+  'camera': Icons.photo_camera,
+  'view': Icons.visibility,
+  'survey': Icons.my_location,
+  'tools': Icons.construction,
+  'power': Icons.bolt,
+  'tower': Icons.cell_tower,
+  'security': Icons.local_police,
+  'medical': Icons.medical_services,
+  'people': Icons.groups,
+  'trash': Icons.delete,
+  'check': Icons.check_circle,
+  'cross': Icons.cancel,
+};
+
+bool isIconSymbol(String symbol) => kMarkerIconIds.contains(symbol) && kMarkerIcons.containsKey(symbol);
+
 /// Marker symbol in [color] with a white outline (readable on imagery and on street maps).
+/// Picture symbols are a larger pin with the sign inside.
 Future<Uint8List> userMarkerPng(String symbol, String color) {
-  const s = 56.0; // 28 logical px at 2×
-  final fill = Paint()..color = hexColor(color);
-  final halo = Paint()
+  final icon = isIconSymbol(symbol);
+  final w = icon ? 64.0 : 56.0, h = icon ? 78.0 : 56.0; // 32×39 / 28×28 logical px at 2×
+  return _png(w.toInt(), h.toInt(), (c) => paintMarker(c, symbol, hexColor(color), w));
+}
+
+/// Draws a marker [symbol] [width] px wide at the canvas origin (picture pins are 1.22 × taller).
+void paintMarker(Canvas c, String symbol, Color color, double width, {double halo = 5}) {
+  final fill = Paint()..color = color;
+  final ring = Paint()
     ..color = Colors.white
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 5
+    ..strokeWidth = halo
     ..strokeJoin = StrokeJoin.round;
   final edge = Paint()
     ..color = const Color(0x99000000)
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.2;
-  return _png(s.toInt(), s.toInt(), (c) {
-    final path = markerPath(symbol, s);
-    c.drawPath(path, halo);
+    ..strokeWidth = width / 46;
+  if (isIconSymbol(symbol)) {
+    final s = width, h = s * 1.22;
+    final cx = s / 2, r = s * 0.42, cy = r + halo / 2 + 1;
+    final path = Path()
+      ..moveTo(cx, h - halo / 2 - 1)
+      ..cubicTo(cx - r * 0.35, h - r * 0.9, cx - r, cy + r * 0.75, cx - r, cy)
+      ..arcToPoint(Offset(cx + r, cy), radius: Radius.circular(r))
+      ..cubicTo(cx + r, cy + r * 0.75, cx + r * 0.35, h - r * 0.9, cx, h - halo / 2 - 1)
+      ..close();
+    c.drawPath(path, ring);
     c.drawPath(path, fill);
     c.drawPath(path, edge);
-    if (symbol == 'pin') c.drawCircle(const Offset(s / 2, s * 0.36), s * 0.11, Paint()..color = Colors.white);
-  });
+    final glyph = kMarkerIcons[symbol]!;
+    final light = color.computeLuminance() > 0.6; // white/yellow pins get a dark sign
+    final tp = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(glyph.codePoint),
+        style: TextStyle(fontFamily: glyph.fontFamily, package: glyph.fontPackage, fontSize: r * 1.45,
+            color: light ? const Color(0xFF212121) : Colors.white),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(c, Offset(cx - tp.width / 2, cy - tp.height / 2));
+    return;
+  }
+  final s = width;
+  final path = markerPath(symbol, s);
+  c.drawPath(path, ring);
+  c.drawPath(path, fill);
+  c.drawPath(path, edge);
+  if (symbol == 'pin') c.drawCircle(Offset(s / 2, s * 0.36), s * 0.11, Paint()..color = Colors.white);
 }
 
 Path markerPath(String symbol, double s) {
@@ -79,13 +164,14 @@ Path markerPath(String symbol, double s) {
 
 /// Heading arrow drawn around the GPS dot (points up = north before rotation).
 Future<Uint8List> gpsArrowPng() {
-  const s = 72.0;
+  // sized against the GPS dot (radius 7 + 3 px ring): the triangle's base tucks under the ring and
+  // its tip stands well clear of it, so the direction is readable at a glance
+  const s = 132.0;
   return _png(s.toInt(), s.toInt(), (c) {
     final p = Path()
-      ..moveTo(s / 2, 4)
-      ..lineTo(s / 2 + 11, s / 2 - 8)
-      ..lineTo(s / 2, s / 2 - 14)
-      ..lineTo(s / 2 - 11, s / 2 - 8)
+      ..moveTo(s / 2, 6)
+      ..lineTo(s / 2 + 21, s / 2 - 20)
+      ..lineTo(s / 2 - 21, s / 2 - 20)
       ..close();
     c.drawPath(p, Paint()..color = const Color(0xFF1E88E5));
     c.drawPath(
@@ -93,7 +179,7 @@ Future<Uint8List> gpsArrowPng() {
         Paint()
           ..color = Colors.white
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2);
+          ..strokeWidth = 4);
   });
 }
 
@@ -114,20 +200,16 @@ class _SymbolPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = markerPath(symbol, size.width);
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = size.width / 12);
-    canvas.drawPath(path, Paint()..color = color);
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = const Color(0x66000000)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.8);
+    if (isIconSymbol(symbol)) {
+      // picture pin scaled to fit the square
+      final w = size.height / 1.22;
+      canvas.save();
+      canvas.translate((size.width - w) / 2, 0);
+      paintMarker(canvas, symbol, color, w, halo: size.width / 12);
+      canvas.restore();
+      return;
+    }
+    paintMarker(canvas, symbol, color, size.width, halo: size.width / 12);
   }
 
   @override

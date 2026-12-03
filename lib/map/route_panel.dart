@@ -4,6 +4,7 @@ import '../geo/geodesy.dart';
 import '../online/online.dart';
 import '../userdata/annotation.dart';
 import 'map_target.dart';
+import '../app/i18n.dart';
 
 /// Route preview state (online). Start = GPS fix or a point set at the crosshair; destination =
 /// the crosshair. The route is drawn on the map with distance, ETA and turn-by-turn steps.
@@ -88,8 +89,8 @@ class RoutePanel extends StatelessWidget {
     }
     if (from == null) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('No GPS fix yet. Move the crosshair to your start and press "Start here", or wait for GPS.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tr('No GPS fix yet. Move the crosshair to your start and press "Start here", or wait for GPS.'))));
       }
       return;
     }
@@ -116,11 +117,11 @@ class RoutePanel extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              Expanded(child: Text('Route', style: t.titleSmall)),
+              Expanded(child: Text(tr('Route'), style: t.titleSmall)),
               Icon(Icons.public, size: 14, color: s.onSurfaceVariant),
               const SizedBox(width: 4),
-              Text('Online only', style: t.labelSmall),
-              IconButton(tooltip: 'Close', visualDensity: VisualDensity.compact, icon: const Icon(Icons.close), onPressed: onClose),
+              Text(tr('Online only'), style: t.labelSmall),
+              IconButton(tooltip: tr('Close'), visualDensity: VisualDensity.compact, icon: const Icon(Icons.close), onPressed: onClose),
             ]),
             if (r != null)
               Text('${formatDistance(r.meters)} · ${formatDuration(Duration(seconds: r.seconds.round()))} '
@@ -157,12 +158,12 @@ class RoutePanel extends StatelessWidget {
                   icon: route.busy
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.directions, size: 18),
-                  label: const Text('Go'),
+                  label: Text(tr('Go')),
                 ),
                 if (r != null) ...[
                   const SizedBox(width: 6),
                   OutlinedButton.icon(onPressed: () => _steps(context, r), icon: const Icon(Icons.list, size: 18), label: Text('${r.steps.length} steps')),
-                  IconButton(tooltip: 'Clear route', onPressed: route.clear, icon: const Icon(Icons.delete_sweep_outlined)),
+                  IconButton(tooltip: tr('Clear route'), onPressed: route.clear, icon: const Icon(Icons.delete_sweep_outlined)),
                 ],
               ]),
             ),
@@ -182,7 +183,7 @@ class RoutePanel extends StatelessWidget {
           builder: (_, sc) => ListView(controller: sc, children: [
             ListTile(
               title: Text('${formatDistance(r.meters)} · ${formatDuration(Duration(seconds: r.seconds.round()))}', style: Theme.of(c).textTheme.titleLarge),
-              subtitle: const Text('Valhalla (FOSSGIS) · © OpenStreetMap contributors. Check the route on site — data can be incomplete.'),
+              subtitle: Text(tr('Valhalla (FOSSGIS) · © OpenStreetMap contributors. Check the route on site — data can be incomplete.')),
             ),
             for (final st in r.steps)
               ListTile(

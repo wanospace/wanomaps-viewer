@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import '../app/i18n.dart';
 import '../geo/geodesy.dart';
 
 enum AnnotationKind { marker, drawing, measurement }
@@ -31,6 +32,21 @@ const kMarkerCategories = [
 MarkerCategory categoryOf(String id) => kMarkerCategories.firstWhere((c) => c.id == id, orElse: () => kMarkerCategories.last);
 
 const kMarkerSymbols = ['pin', 'circle', 'square', 'triangle', 'diamond', 'star', 'flag'];
+
+/// Picture symbols: a pin in the marker colour with a white sign inside (glyphs in map_images.dart).
+/// Ids are stored in the project, so they never change; an id this version does not know is drawn
+/// as a plain pin.
+const kMarkerIconGroups = <(String, List<String>)>[
+  ('Places', ['home', 'building', 'office', 'school', 'hospital', 'mosque', 'church', 'shop', 'food', 'fuel', 'parking', 'toilet', 'camp']),
+  ('Nature', ['tree', 'forest', 'grass', 'farm', 'water', 'river', 'peak', 'animal', 'fire', 'flood']),
+  ('Transport', ['car', 'truck', 'boat', 'plane', 'road', 'trail', 'gate']),
+  ('Work & safety', ['warning', 'danger', 'info', 'question', 'camera', 'view', 'survey', 'tools', 'power', 'tower', 'security', 'medical', 'people', 'trash', 'check', 'cross']),
+];
+
+final kMarkerIconIds = {for (final g in kMarkerIconGroups) ...g.$2};
+
+/// Pins and flags stand on their point; other shapes are centred on it.
+String markerAnchor(String symbol) => symbol == 'pin' || symbol == 'flag' || kMarkerIconIds.contains(symbol) ? 'bottom' : 'center';
 const kAnnotationColors = ['#E53935', '#FB8C00', '#FDD835', '#43A047', '#00897B', '#1E88E5', '#3949AB', '#8E24AA', '#6D4C41', '#212121', '#FFFFFF'];
 
 class Annotation {
@@ -47,12 +63,14 @@ class Annotation {
     this.color = '#E53935',
     this.lineWidth = 3,
     this.fillOpacity = 0.25,
+    List<String>? photos,
     DateTime? created,
     DateTime? modified,
     Map<String, Object?>? extra,
   })  : created = created ?? DateTime.now(),
         modified = modified ?? DateTime.now(),
-        extra = extra ?? {};
+        extra = extra ?? {},
+        photos = photos ?? [];
 
   final String id;
   final AnnotationKind kind;
@@ -60,6 +78,7 @@ class Annotation {
   List<List<double>> coordinates;
   String name, description, notes, category, symbol, color;
   double lineWidth, fillOpacity;
+  List<String> photos; // file names in the project's userdata `photos/` folder
   final DateTime created;
   DateTime modified;
   final Map<String, Object?> extra; // unknown keys from newer versions are preserved
@@ -73,9 +92,9 @@ class Annotation {
   String get displayName => name.trim().isNotEmpty
       ? name
       : switch (kind) {
-          AnnotationKind.marker => categoryOf(category).label,
-          AnnotationKind.measurement => geometryType == 'Polygon' ? 'Area measurement' : 'Distance measurement',
-          AnnotationKind.drawing => switch (geometryType) { 'Point' => 'Point', 'LineString' => 'Line', _ => 'Polygon' },
+          AnnotationKind.marker => tr(categoryOf(category).label),
+          AnnotationKind.measurement => geometryType == 'Polygon' ? tr('Area measurement') : tr('Distance measurement'),
+          AnnotationKind.drawing => switch (geometryType) { 'Point' => tr('Point'), 'LineString' => tr('Line'), _ => tr('Polygon') },
         };
 
   /// GeoJSON geometry (polygon ring closed).
@@ -104,6 +123,7 @@ class Annotation {
         'color': color,
         'line_width': lineWidth,
         'fill_opacity': fillOpacity,
+        if (photos.isNotEmpty) 'photos': photos,
         'created': created.toUtc().toIso8601String(),
         'modified': modified.toUtc().toIso8601String(),
       };
@@ -111,7 +131,7 @@ class Annotation {
   factory Annotation.fromJson(Map<String, dynamic> j) {
     const known = {
       'id', 'kind', 'geometry_type', 'coordinates', 'name', 'description', 'notes', 'category', 'symbol', 'color',
-      'line_width', 'fill_opacity', 'created', 'modified',
+      'line_width', 'fill_opacity', 'created', 'modified', 'photos',
     };
     return Annotation(
       id: '${j['id']}',
@@ -129,6 +149,7 @@ class Annotation {
       color: '${j['color'] ?? '#E53935'}',
       lineWidth: (j['line_width'] as num?)?.toDouble() ?? 3,
       fillOpacity: (j['fill_opacity'] as num?)?.toDouble() ?? 0.25,
+      photos: [for (final x in (j['photos'] as List? ?? const [])) '$x'],
       created: DateTime.tryParse('${j['created']}')?.toLocal(),
       modified: DateTime.tryParse('${j['modified']}')?.toLocal(),
       extra: {for (final e in j.entries) if (!known.contains(e.key)) e.key: e.value},
@@ -152,7 +173,7 @@ class Annotation {
           'name': kind == AnnotationKind.measurement ? '$displayName\n${measuredValue()}' : displayName,
           'color': color,
           'icon': markerImageId(symbol, color),
-          'anchor': symbol == 'pin' || symbol == 'flag' ? 'bottom' : 'center',
+          'anchor': markerAnchor(symbol),
           'width': lineWidth,
           'opacity': fillOpacity,
         },

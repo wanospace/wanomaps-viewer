@@ -11,8 +11,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-const kUserAgent = 'WanoMaps-Viewer/0.4 (mobile GIS viewer; Flutter)';
+const kUserAgent = 'WanoMaps-Viewer/0.9 (mobile GIS viewer; Flutter)';
 const kNominatimUrl = 'https://nominatim.openstreetmap.org/search';
+const kNominatimReverseUrl = 'https://nominatim.openstreetmap.org/reverse';
 const kValhallaUrl = 'https://valhalla1.openstreetmap.de/route';
 
 class OnlineException implements Exception {
@@ -105,6 +106,60 @@ Future<List<Place>> searchPlaces(String query, {List<double>? near}) async {
               : null,
         ),
   ];
+}
+
+final _placeCache = <String, String?>{};
+
+/// Place name for a photo stamp: village, district, regency/city, province (most local first),
+/// in [lang]. Null when offline or nothing is known — never a guess. Cached per ~100 m.
+Future<String?> placeName(double lon, double lat, {String lang = 'en'}) async {
+  final key = '${lat.toStringAsFixed(3)},${lon.toStringAsFixed(3)},$lang';
+  if (_placeCache.containsKey(key)) return _placeCache[key];
+  final wait = const Duration(milliseconds: 1100) - DateTime.now().difference(_lastNominatim);
+  if (wait > Duration.zero) await Future<void>.delayed(wait);
+  _lastNominatim = DateTime.now();
+  try {
+    final uri = Uri.parse(kNominatimReverseUrl).replace(queryParameters: {
+      'lat': lat.toStringAsFixed(6),
+      'lon': lon.toStringAsFixed(6),
+      'format': 'jsonv2',
+      'zoom': '14',
+      'addressdetails': '1',
+      'accept-language': lang,
+    });
+    final data = await _json(_client.getUrl(uri)).timeout(const Duration(seconds: 8));
+    final name = data is Map && data['address'] is Map ? formatPlace(data['address'] as Map) : null;
+    _placeCache[key] = name;
+    return name;
+  } on Object {
+    return null; // offline, slow or refused: leave the line out
+  }
+}
+
+/// "Village, district, regency, province" from a Nominatim address (duplicates dropped).
+String? formatPlace(Map address) {
+  String? pick(List<String> keys) {
+    for (final k in keys) {
+      final v = '${address[k] ?? ''}'.trim();
+      if (v.isNotEmpty) return v;
+    }
+    return null;
+  }
+
+  final parts = <String>[];
+  for (final v in [
+    pick(['village', 'suburb', 'neighbourhood', 'hamlet', 'quarter', 'town']),
+    pick(['city_district', 'municipality', 'district', 'subdistrict']),
+    pick(['county', 'city', 'regency']),
+    pick(['state', 'province', 'region']),
+  ]) {
+    if (v != null && !parts.contains(v)) parts.add(v);
+  }
+  if (parts.isEmpty) {
+    final country = pick(['country']);
+    return country;
+  }
+  return parts.join(', ');
 }
 
 // ---------------------------------------------------------------- routing

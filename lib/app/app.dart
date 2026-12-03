@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 import '../map/map_screen.dart';
 import '../projects/projects_screen.dart';
+import 'i18n.dart';
 import 'settings.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
@@ -14,14 +16,23 @@ class WanoMapsApp extends ConsumerWidget {
   const WanoMapsApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
-        title: 'WanoMaps Viewer',
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(settingsProvider.select((s) => s.language));
+    appLanguage = lang;
+    return MaterialApp(
+        // a new key rebuilds every screen in the new language (const widgets would keep the old text)
+        key: ValueKey(lang),
+        title: tr('WanoMaps Viewer'),
+        locale: Locale(lang),
+        supportedLocales: const [Locale('en'), Locale('id')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         debugShowCheckedModeBanner: false,
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: ref.watch(settingsProvider.select((s) => s.themeMode)),
         home: const _Shell(),
       );
+  }
 }
 
 class _Shell extends ConsumerWidget {
@@ -39,10 +50,10 @@ class _Shell extends ConsumerWidget {
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) => ref.read(currentTabProvider.notifier).state = i,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: 'Maps'),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: 'Library'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
+        destinations: [
+          NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: tr('Maps')),
+          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: tr('Library')),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: tr('Settings')),
         ],
       ),
     );

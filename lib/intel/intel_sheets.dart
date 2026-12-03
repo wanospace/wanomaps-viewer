@@ -1,3 +1,5 @@
+import '../account/account.dart';
+import '../account/account_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,7 @@ import 'catalog.dart';
 import 'dataset.dart';
 import 'fire_style.dart';
 import 'intel_controller.dart';
+import '../app/i18n.dart';
 
 // ------------------------------------------------------------------ small shared pieces
 
@@ -82,7 +85,7 @@ class FireLegend extends StatelessWidget {
             const SizedBox(width: 4),
             Text(c.label, style: const TextStyle(fontSize: 12)),
           ]),
-        Text('· faint = low confidence', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        Text(tr('· faint = low confidence'), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ]);
 }
 
@@ -148,9 +151,9 @@ class _CatalogState extends ConsumerState<_Catalog> {
       (byCat[d.category] ??= []).add(d);
     }
     return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-      Text('Map intelligence', style: t.titleLarge),
+      Text(tr('Map intelligence'), style: t.titleLarge),
       const SizedBox(height: 2),
-      Text('Environmental data for your area. Only what you switch on is downloaded.',
+      Text(tr('Environmental data for your area. Only what you switch on is downloaded.'),
           style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
       const SizedBox(height: 12),
       Row(children: [
@@ -168,7 +171,7 @@ class _CatalogState extends ConsumerState<_Catalog> {
       DropdownButtonFormField<String>(
         initialValue: s.areaId,
         isDense: true,
-        decoration: const InputDecoration(labelText: 'Area', prefixIcon: Icon(Icons.crop_free, size: 20), isDense: true),
+        decoration: InputDecoration(labelText: tr('Area'), prefixIcon: Icon(Icons.crop_free, size: 20), isDense: true),
         items: [for (final a in AreaOfInterest.all) DropdownMenuItem(value: a.id, child: Text(a.name))],
         onChanged: (v) => v == null ? null : ctl.setArea(v),
       ),
@@ -176,7 +179,7 @@ class _CatalogState extends ConsumerState<_Catalog> {
       TextField(
         controller: _q,
         onChanged: (_) => setState(() {}),
-        decoration: const InputDecoration(prefixIcon: Icon(Icons.search, size: 20), hintText: 'Search datasets', isDense: true),
+        decoration: InputDecoration(prefixIcon: Icon(Icons.search, size: 20), hintText: tr('Search datasets'), isDense: true),
       ),
       const SizedBox(height: 8),
       Wrap(spacing: 6, children: [
@@ -188,7 +191,7 @@ class _CatalogState extends ConsumerState<_Catalog> {
           ),
       ]),
       if (list.isEmpty)
-        const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Text('No dataset matches.'))),
+        Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Text(tr('No dataset matches.')))),
       for (final e in byCat.entries) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(0, 16, 0, 6),
@@ -198,8 +201,8 @@ class _CatalogState extends ConsumerState<_Catalog> {
         for (final d in e.value) _DatasetRow(def: d, active: _isActive(d, s, basemap), onBasemap: widget.onBasemap),
       ],
       const SizedBox(height: 16),
-      Text('More datasets (rainfall, weather, flood, vegetation) are added stage by stage, each only after it '
-          'works with real provider data. Your own project layers are under the Layers button.',
+      Text(tr('More datasets (rainfall, weather, flood, vegetation) are added stage by stage, each only after it '
+          'works with real provider data. Your own project layers are under the Layers button.'),
           style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
     ]);
   }
@@ -234,6 +237,7 @@ class _DatasetRow extends ConsumerWidget {
                   KindTag(def.kind.label, color: kindColor(context, def.kind)),
                   KindTag(def.online ? 'Online' : 'Offline'),
                   if (b != null) const KindTag('Basemap'),
+                  if (isMemberFeature(def.id) || (b != null && isMemberFeature(b.basemapId))) KindTag(tr('Member')),
                   Text(def.provider.split('(').first.trim(), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
                 ]),
                 if (b == null && active) ...[
@@ -251,7 +255,12 @@ class _DatasetRow extends ConsumerWidget {
             ),
             Switch(
               value: active,
-              onChanged: (v) {
+              onChanged: (v) async {
+                final memberOnly = isMemberFeature(def.id) || (b != null && isMemberFeature(b.basemapId));
+                if (v && memberOnly && b == null &&
+                    !await requireMember(context, ref, 'Fire detections are for members.')) {
+                  return;
+                }
                 if (b != null) {
                   onBasemap(v ? b.basemapId : 'osm');
                 } else {
@@ -320,18 +329,18 @@ class _Details extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text('On the map', style: t.titleSmall)),
+                Expanded(child: Text(tr('On the map'), style: t.titleSmall)),
                 TextButton.icon(
                   onPressed: r.status == FetchStatus.loading ? null : () => ctl.refresh(def.id, force: true),
                   icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Refresh'),
+                  label: Text(tr('Refresh')),
                 ),
               ]),
               Text(resultLine(r, def, s), style: TextStyle(color: r.status == FetchStatus.error ? scheme.error : null)),
               if (def.id == 'firms') ...[const SizedBox(height: 10), const FireLegend()],
               const SizedBox(height: 6),
               Row(children: [
-                const Text('Opacity', style: TextStyle(fontSize: 12.5)),
+                Text(tr('Opacity'), style: TextStyle(fontSize: 12.5)),
                 Expanded(
                   child: Slider(
                     value: s.opacityOf(def.id),
@@ -366,7 +375,7 @@ class _Details extends ConsumerWidget {
       row('Updates', def.updateFrequency),
       if (r.fetchedAt != null) row('Last download', '${hhmm(r.fetchedAt!)} (${ago(r.fetchedAt!)})'),
       const SizedBox(height: 10),
-      Text('Limitations', style: t.titleSmall),
+      Text(tr('Limitations'), style: t.titleSmall),
       const SizedBox(height: 4),
       for (final l in def.limitations)
         Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('· $l', style: const TextStyle(fontSize: 13))),
@@ -376,7 +385,7 @@ class _Details extends ConsumerWidget {
           child: TextButton.icon(
             onPressed: () => launchUrl(Uri.parse(def.sourceUrl), mode: LaunchMode.externalApplication),
             icon: const Icon(Icons.open_in_new, size: 18),
-            label: const Text('Provider page'),
+            label: Text(tr('Provider page')),
           ),
         ),
     ]);
@@ -414,7 +423,7 @@ Future<void> showFireDetection(BuildContext context, Map<String, Object?> props,
           Row(children: [
             Icon(Icons.local_fire_department, color: data.observation),
             const SizedBox(width: 8),
-            Expanded(child: Text('Fire detection (hotspot)', style: Theme.of(c).textTheme.titleLarge)),
+            Expanded(child: Text(tr('Fire detection (hotspot)'), style: Theme.of(c).textTheme.titleLarge)),
           ]),
           const SizedBox(height: 6),
           Wrap(spacing: 6, children: [
@@ -422,8 +431,8 @@ Future<void> showFireDetection(BuildContext context, Map<String, Object?> props,
             KindTag('Confidence: $conf', color: conf == 'high' ? data.observation : (conf == 'low' ? data.mutedText : null)),
           ]),
           const SizedBox(height: 8),
-          Text('A satellite saw a hot spot in this pixel. It is not a confirmed fire — check on the ground or with '
-              'other sources before acting.',
+          Text(tr('A satellite saw a hot spot in this pixel. It is not a confirmed fire — check on the ground or with '
+              'other sources before acting.'),
               style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant)),
           const SizedBox(height: 10),
           row('Satellite', '${props['src']}${'${props['sat']}'.isEmpty ? '' : ' (${props['sat']})'}'),
@@ -443,11 +452,11 @@ Future<void> showFireDetection(BuildContext context, Map<String, Object?> props,
                 Navigator.pop(c);
               },
               icon: const Icon(Icons.copy, size: 18),
-              label: const Text('Copy coordinates'),
+              label: Text(tr('Copy coordinates')),
             ),
           ]),
           const SizedBox(height: 8),
-          Text('Source: NASA FIRMS (LANCE/EOSDIS), near real time.', style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+          Text(tr('Source: NASA FIRMS (LANCE/EOSDIS), near real time.'), style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
         ]),
       );
     },

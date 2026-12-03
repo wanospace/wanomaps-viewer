@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../overlays/overlay_item.dart';
 import '../wmp/wmp_color.dart';
 import '../wmp/wmp_manifest.dart';
+import '../app/i18n.dart';
 
 /// Layer tree (top → bottom, groups as in the Builder), visibility toggles and legend swatches.
 Future<void> showLayerPanel(
@@ -89,8 +90,8 @@ Future<void> showLayerPanel(
               ...walk(m.layerTree, 0),
             ],
             if (overlays.isNotEmpty) ...[
-              ListTile(title: Text('My data', style: Theme.of(context).textTheme.titleMedium),
-                  subtitle: const Text('Files opened on this device')),
+              ListTile(title: Text(tr('My data'), style: Theme.of(context).textTheme.titleMedium),
+                  subtitle: Text(tr('Files opened on this device'))),
               for (final o in overlays)
                 SwitchListTile(
                   dense: true,
@@ -107,8 +108,8 @@ Future<void> showLayerPanel(
                 ),
             ],
             if (userLayers.isNotEmpty) ...[
-              ListTile(title: Text('Created in WanoMaps', style: Theme.of(context).textTheme.titleMedium),
-                  subtitle: const Text('Markers, drawings and GPS tracks')),
+              ListTile(title: Text(tr('Created in WanoMaps'), style: Theme.of(context).textTheme.titleMedium),
+                  subtitle: Text(tr('Markers, drawings and GPS tracks'))),
               for (final u in userLayers)
                 SwitchListTile(
                   dense: true,
@@ -123,7 +124,7 @@ Future<void> showLayerPanel(
                 ),
             ],
             if (m == null && overlays.isEmpty && userLayers.isEmpty)
-              const ListTile(title: Text('Nothing on the map yet'), subtitle: Text('Open a project or file in Library.')),
+              ListTile(title: Text(tr('Nothing on the map yet')), subtitle: Text(tr('Open a project or file in Library.'))),
             const SizedBox(height: 24),
           ]);
         },

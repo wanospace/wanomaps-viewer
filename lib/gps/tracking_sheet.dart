@@ -11,6 +11,7 @@ import '../userdata/providers.dart';
 import '../userdata/track.dart';
 import 'location.dart';
 import 'recorder.dart';
+import '../app/i18n.dart';
 
 String _date(DateTime? t) {
   if (t == null) return '';
@@ -62,7 +63,7 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
         persist: false,
         content: Text(err),
         action: g.status == GpsStatus.deniedForever || g.status == GpsStatus.serviceDisabled
-            ? SnackBarAction(label: 'Settings', onPressed: ref.read(locationProvider.notifier).openSettings)
+            ? SnackBarAction(label: tr('Settings'), onPressed: ref.read(locationProvider.notifier).openSettings)
             : null,
       ));
     }
@@ -72,10 +73,10 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Stop and save the track?'),
+        title: Text(tr('Stop and save the track?')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep recording')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Stop & save')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Keep recording'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Stop & save'))),
         ],
       ),
     );
@@ -83,7 +84,7 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
     final t = await ref.read(recorderProvider.notifier).stop();
     if (!mounted) return;
     if (t == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Track discarded: fewer than 2 GPS points were recorded.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Track discarded: fewer than 2 GPS points were recorded.'))));
     } else {
       ref.read(visibleTracksProvider.notifier).set(t.id, true);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved "${t.name}"')));
@@ -103,11 +104,11 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
     final name = await showDialog<String>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Rename track'),
+        title: Text(tr('Rename track')),
         content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(border: OutlineInputBorder())),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -121,10 +122,10 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
       context: context,
       builder: (d) => AlertDialog(
         title: Text('Delete "${t.name}"?'),
-        content: const Text('The track and its GPS points are removed from this phone. This cannot be undone.'),
+        content: Text(tr('The track and its GPS points are removed from this phone. This cannot be undone.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete')),
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr('Delete'))),
         ],
       ),
     );
@@ -160,10 +161,10 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
       color: Colors.transparent,
       child: ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(12, 0, 12, 24), children: [
         Row(children: [
-          Expanded(child: Text('Tracking', style: t.titleLarge)),
+          Expanded(child: Text(tr('Tracking'), style: t.titleLarge)),
           if (tracks.isNotEmpty)
             IconButton(
-              tooltip: 'Export all tracks',
+              tooltip: tr('Export all tracks'),
               icon: const Icon(Icons.ios_share),
               onPressed: () => exportUserData(context, tracks: tracks, baseName: 'WanoMaps tracks'),
             ),
@@ -181,9 +182,9 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
                     '${gps.position!.altitude != 0 ? ' · alt ${gps.position!.altitude.round()} m' : ''}'
                     '${gps.heading != null ? ' · heading ${gps.heading!.round()}°' : ''}'),
             trailing: gps.status == GpsStatus.off
-                ? TextButton(onPressed: () => ref.read(locationProvider.notifier).start(), child: const Text('Turn on'))
+                ? TextButton(onPressed: () => ref.read(locationProvider.notifier).start(), child: Text(tr('Turn on')))
                 : (gps.status == GpsStatus.denied || gps.status == GpsStatus.deniedForever || gps.status == GpsStatus.serviceDisabled)
-                    ? TextButton(onPressed: ref.read(locationProvider.notifier).openSettings, child: const Text('Settings'))
+                    ? TextButton(onPressed: ref.read(locationProvider.notifier).openSettings, child: Text(tr('Settings')))
                     : null,
           ),
         ),
@@ -230,17 +231,17 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
               const SizedBox(height: 12),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 if (rec.status == RecStatus.idle)
-                  FilledButton.icon(onPressed: _start, icon: const Icon(Icons.fiber_manual_record), label: const Text('Start recording')),
+                  FilledButton.icon(onPressed: _start, icon: const Icon(Icons.fiber_manual_record), label: Text(tr('Start recording'))),
                 if (rec.status == RecStatus.recording)
-                  FilledButton.tonalIcon(onPressed: ref.read(recorderProvider.notifier).pause, icon: const Icon(Icons.pause), label: const Text('Pause')),
+                  FilledButton.tonalIcon(onPressed: ref.read(recorderProvider.notifier).pause, icon: const Icon(Icons.pause), label: Text(tr('Pause'))),
                 if (rec.status == RecStatus.paused)
-                  FilledButton.tonalIcon(onPressed: ref.read(recorderProvider.notifier).resume, icon: const Icon(Icons.play_arrow), label: const Text('Resume')),
+                  FilledButton.tonalIcon(onPressed: ref.read(recorderProvider.notifier).resume, icon: const Icon(Icons.play_arrow), label: Text(tr('Resume'))),
                 if (rec.status != RecStatus.idle) ...[
-                  FilledButton.icon(onPressed: _stop, icon: const Icon(Icons.stop), label: const Text('Stop & save')),
+                  FilledButton.icon(onPressed: _stop, icon: const Icon(Icons.stop), label: Text(tr('Stop & save'))),
                   OutlinedButton.icon(
                     onPressed: () => Navigator.maybePop(context),
                     icon: const Icon(Icons.map_outlined),
-                    label: const Text('Back to map'),
+                    label: Text(tr('Back to map')),
                   ),
                 ],
               ]),
@@ -249,40 +250,40 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
-          child: Text('Saved tracks', style: t.titleSmall?.copyWith(color: scheme.primary)),
+          child: Text(tr('Saved tracks'), style: t.titleSmall?.copyWith(color: scheme.primary)),
         ),
         if (tracks.isEmpty)
-          const ListTile(leading: Icon(Icons.route_outlined), title: Text('No tracks yet'), subtitle: Text('Recorded tracks are stored on this phone.')),
-        for (final tr in tracks)
+          ListTile(leading: Icon(Icons.route_outlined), title: Text(tr('No tracks yet')), subtitle: Text(tr('Recorded tracks are stored on this phone.'))),
+        for (final trk in tracks)
           Card(
             child: ListTile(
               leading: Checkbox(
-                value: visible.contains(tr.id),
-                onChanged: (v) => ref.read(visibleTracksProvider.notifier).set(tr.id, v ?? false),
+                value: visible.contains(trk.id),
+                onChanged: (v) => ref.read(visibleTracksProvider.notifier).set(trk.id, v ?? false),
               ),
-              title: Text(tr.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${formatDistance(tr.meters)} · ${formatDuration(tr.moving)} moving · '
-                  'avg ${formatSpeed(tr.avgSpeed)} · ${tr.pointCount} pts\n${_date(tr.start)}'),
+              title: Text(trk.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${formatDistance(trk.meters)} · ${formatDuration(trk.moving)} moving · '
+                  'avg ${formatSpeed(trk.avgSpeed)} · ${trk.pointCount} pts\n${_date(trk.start)}'),
               isThreeLine: true,
-              onTap: () => _showOnMap(tr),
+              onTap: () => _showOnMap(trk),
               trailing: PopupMenuButton<String>(
                 onSelected: (v) {
                   switch (v) {
                     case 'map':
-                      _showOnMap(tr);
+                      _showOnMap(trk);
                     case 'rename':
-                      _rename(tr);
+                      _rename(trk);
                     case 'export':
-                      exportUserData(context, tracks: [tr], baseName: tr.name);
+                      exportUserData(context, tracks: [trk], baseName: trk.name);
                     case 'delete':
-                      _delete(tr);
+                      _delete(trk);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'map', child: Text('Show on map')),
-                  PopupMenuItem(value: 'rename', child: Text('Rename')),
-                  PopupMenuItem(value: 'export', child: Text('Export (GPX, KML, KMZ, GeoJSON)')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'map', child: Text(tr('Show on map'))),
+                  PopupMenuItem(value: 'rename', child: Text(tr('Rename'))),
+                  PopupMenuItem(value: 'export', child: Text(tr('Export (GPX, KML, KMZ, GeoJSON)'))),
+                  PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),
                 ],
               ),
             ),
@@ -292,7 +293,7 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
           final anns = ref.watch(annotationsProvider);
           return ListTile(
             leading: const Icon(Icons.ios_share),
-            title: const Text('Export markers & drawings'),
+            title: Text(tr('Export markers & drawings')),
             subtitle: Text('${anns.length} item(s) in the current project · ${anns.where((a) => a.kind == AnnotationKind.marker).length} marker(s)'),
             onTap: () => exportUserData(context, annotations: anns, baseName: 'WanoMaps markers'),
           );

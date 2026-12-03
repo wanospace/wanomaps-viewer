@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import './i18n.dart';
 
 /// Honest placeholder: states clearly that a destination is not implemented yet (no fake features).
 class NotImplementedScreen extends StatelessWidget {
@@ -15,7 +16,7 @@ class NotImplementedScreen extends StatelessWidget {
       body: ListView(padding: const EdgeInsets.all(24), children: [
         Icon(Icons.construction_outlined, size: 48, color: Theme.of(context).colorScheme.outline),
         const SizedBox(height: 16),
-        Text('Not implemented yet', style: t.titleLarge),
+        Text(tr('Not implemented yet'), style: t.titleLarge),
         const SizedBox(height: 8),
         Text('Planned for $milestone:', style: t.bodyMedium),
         const SizedBox(height: 8),

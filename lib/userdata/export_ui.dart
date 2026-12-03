@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'annotation.dart';
 import 'export.dart';
 import 'track.dart';
+import '../app/i18n.dart';
 
 /// Ask for a format, then let the user pick where to save (Android's system "Save to" dialog:
 /// Downloads, Drive, another app…). Nothing is uploaded by the app itself.
@@ -17,7 +18,7 @@ Future<void> exportUserData(
   required String baseName,
 }) async {
   if (annotations.isEmpty && tracks.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nothing to export yet.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Nothing to export yet.'))));
     return;
   }
   final fmt = await showModalBottomSheet<String>(
@@ -30,7 +31,7 @@ Future<void> exportUserData(
             if (annotations.isNotEmpty) '${annotations.length} marker/drawing(s)',
             if (tracks.isNotEmpty) '${tracks.length} track(s)',
           ].join(' + ')}'),
-          subtitle: const Text('Choose a format'),
+          subtitle: Text(tr('Choose a format')),
         ),
         for (final (id, label, sub) in const [
           ('gpx', 'GPX', 'GPS apps and devices · points, lines, tracks'),

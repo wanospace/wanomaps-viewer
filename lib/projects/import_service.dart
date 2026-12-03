@@ -142,7 +142,11 @@ Future<ImportResult> importWmp(String wmpPath, String libraryDir, {ImportProgres
             'attributes and identify use the full data.';
       }
       final empties = stats.emptyGeometries > 0 ? ' ${stats.emptyGeometries} feature(s) without geometry (attributes only).' : '';
-      add(name, ImportStatus.loaded, '${layer.geometryType}, ${stats.features} features drawn.$note$empties');
+      final labels = _qgisLabelsMissing(archive, m, layer)
+          ? ' Labels are switched on in QGIS but are not in this package — export it again with WanoMaps '
+              'Builder 0.7.0 or later to see them.'
+          : '';
+      add(name, ImportStatus.loaded, '${layer.geometryType}, ${stats.features} features drawn.$note$empties$labels');
     }
     gpkg?.close();
 
@@ -193,6 +197,23 @@ Future<ImportResult> importWmp(String wmpPath, String libraryDir, {ImportProgres
     return ImportResult(dir, items, projectUid: m.projectUid);
   } finally {
     archive.close();
+  }
+}
+
+/// True when the layer's QGIS style has labels switched on but the package carries no portable
+/// label for it (packages from Builder < 0.7.0 dropped rule-based labels).
+bool _qgisLabelsMissing(WmpArchive archive, WmpManifest m, WmpLayer layer) {
+  if (layer.labelId != null && archive.styles['labels'] is Map && (archive.styles['labels'] as Map).containsKey(layer.labelId)) {
+    return false;
+  }
+  final raw = (m.raw['layers'] as List?)?.whereType<Map>().where((l) => l['uid'] == layer.uid).firstOrNull;
+  final qml = raw?['qgis_style'];
+  if (qml is! String || !archive.has(qml)) return false;
+  try {
+    final text = utf8.decode(archive.readBytes(qml)!, allowMalformed: true);
+    return text.contains('labelsEnabled="1"') && text.contains('<labeling');
+  } on Object {
+    return false;
   }
 }
 
