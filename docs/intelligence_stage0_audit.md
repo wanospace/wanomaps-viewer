@@ -110,6 +110,13 @@ tiles). That is acceptable for the free viewer. It has to be resolved before a s
 | 6 | Alerts: thresholds per org, a backend job, push via FCM, alert history linked to the map | 2, 7 |
 | 7 | Auth & organisations: Supabase Auth, roles table, RLS policies, entitlement flags per subscription, deployment config for a private instance | 1b (can run alongside 3–4) |
 
+## 6b. Update after Stage 1 (0.5.0)
+FIRMS publishes regional "active fire data" CSV files (24 h / 48 h / 7 d per satellite) that need **no
+MAP_KEY** (checked 2026-12-03: Southeast Asia, NOAA-20 24 h ≈ 110 KB, 7 d ≈ 1.5 MB). The fire module
+therefore runs without a backend: no key in the app and no proxy. The backend (Stage 1b) is still
+needed for keyed providers, alerts while the phone is off, and organisations — it is no longer a
+prerequisite for fire detections.
+
 ## 7. First practical module
 
 **Fire & hotspot intelligence (NASA FIRMS)**, after Stage 1 and the proxy:

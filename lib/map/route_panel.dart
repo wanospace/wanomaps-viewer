@@ -109,9 +109,9 @@ class RoutePanel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
       child: Material(
-        elevation: 3,
+        elevation: 1,
         color: s.surface,
-        borderRadius: BorderRadius.circular(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: s.outlineVariant)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [

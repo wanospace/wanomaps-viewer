@@ -2,7 +2,7 @@
 
 Legend: **Not started** · **In progress** · **Implemented** (code exists, compiles) · **Tested** (automated tests pass) · **Verified** (checked on a real device with real data). "Verified (emulator)" = checked by hand on the Android 15 emulator; GPS there comes from `adb emu geo fix`, so field behaviour on a real phone is **still to be checked by the owner**
 
-Last update: 2026-12-03 (v0.4.0 — GeoPDF north-up fix, simpler Settings, tracking sheet, feature switches; v0.3.0 Phase 2 — see `docs/phase2_changelog.md`). Earlier: v0.2.0 — Flutter 3.50.1 / Dart 3.14, Android SDK 36. Emulator check on Android 15 (x86_64, **GPU host** — the software renderer SwiftShader draws no map text at all, not even MapLibre's own demo style) with the owner's real package re-exported by Builder 0.7.0.
+Last update: 2026-12-03 (v0.5.0 — Intelligence Stage 1 + FIRMS fire detections; v0.4.0 — GeoPDF north-up fix, simpler Settings, tracking sheet, feature switches; v0.3.0 Phase 2 — see `docs/phase2_changelog.md`). Earlier: v0.2.0 — Flutter 3.50.1 / Dart 3.14, Android SDK 36. Emulator check on Android 15 (x86_64, **GPU host** — the software renderer SwiftShader draws no map text at all, not even MapLibre's own demo style) with the owner's real package re-exported by Builder 0.7.0.
 
 Fixed in 0.2.0: Anotasi labels (Builder 0.7.0 exports rule-based labels; Viewer draws one label layer per rule with offline glyphs). Remaining gaps: feature sheet title falls back to the layer name when no title field is set in the Builder; KML GroundOverlay images and LGIDict-style GeoPDFs are not placed yet.
 
@@ -47,4 +47,7 @@ Fixed in 0.2.0: Anotasi labels (Builder 0.7.0 exports rule-based labels; Viewer 
 | Search (P2-G) | Coordinates, markers, layers, GeoPackage attributes (offline); places via Nominatim (online, on submit only) | Verified (emulator) | "Monas Jakarta" → Monumen Nasional, fly-to + highlight |
 | Routing (P2-G) | Valhalla (FOSSGIS) walking/driving, distance, ETA, steps; labelled Online only | Verified (emulator) | GPS → Monas: 2.92 km, 38 min walking, line drawn. Public demo server, fair use; no offline routing |
 | Export (P2-H) | GPX / KML / KMZ / GeoJSON via Save dialog (per item or all) | Verified (emulator) | GPX track (33 trkpt) saved to Downloads; KML/KMZ/GeoJSON covered by unit tests only |
+| Design system | Light/dark tokens, neutral surfaces, thin borders, semantic data colours | Verified (emulator) | `lib/app/theme.dart` |
+| Intelligence | Dataset model, connector interface, cache, time window, area, catalogue (search, filters, favourites, details) | Verified (emulator) + Tested | `lib/intel/`, `test/unit/intel_test.dart` |
+| Intelligence — Fire | NASA FIRMS active fire detections (VIIRS ×3, MODIS), age colours, density, inspection, offline copy | Verified (emulator) against the NASA file | real phone: owner to check |
 | Projects | Open .wmp from other apps (Android intent filter) | Not started | still open |

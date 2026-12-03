@@ -1,5 +1,30 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.5.0 — Intelligence Stage 1 (foundation) + first dataset: fire detections
+- **Design system** (`lib/app/theme.dart`): neutral white/grey and deep-charcoal surfaces (not pure black),
+  one teal accent, thin borders instead of shadows, smaller radii; semantic data colours
+  (`DataColors`: observation / forecast / modelled / historical) tuned for both themes. Map buttons and
+  panels use the same tokens.
+- **Intelligence foundation** (`lib/intel/`): `DatasetDef` metadata (provider, licence, type, coverage,
+  resolution, period, update frequency, limitations, kind), `Connector` interface with cancellation,
+  `LayerResult` with distinct *loading / ok / empty / no-data* states, shared time window
+  (24 h / 48 h / 7 d) and area of interest (Kalimantan, Southeast Asia), disk cache (`HttpCache`: fresh copy
+  reused, stale copy shown with its real age when offline, 40 MB cap, clear in Settings).
+- **Catalogue** (satellite button on the map): search, filters (All / On map / Favourites), favourites,
+  categories, activation, details sheet with all metadata, opacity, legend, refresh, provider link. Lists
+  only datasets that really work.
+- **Active fire detections — NASA FIRMS** (VIIRS NOAA-20, NOAA-21, S-NPP; MODIS Terra/Aqua) from the public
+  regional files: no API key, no server. Points coloured by age (< 6 h, 6–24 h, 24–48 h, older), faint when
+  low confidence, density glow at regional zoom; tap → satellite, overpass in WIB and UTC, confidence
+  (provider value kept), FRP, brightness, pixel size (spatial uncertainty), day/night, exact coordinates;
+  always labelled "Observation — not a confirmed fire". Status pill on the map ("Fires · 293 · 24 h",
+  "no data" when nothing could be loaded).
+- Verified on the emulator on 2026-12-03: 293 detections in Kalimantan (24 h); a tapped NOAA-21 point
+  matches the NASA file exactly (-1.89492, 115.86218, 300.35 K, 2.03 MW). Offline without a cached copy →
+  "no data"; offline with a copy → data shown with its download time. Found and fixed during this check:
+  map-tap geometry is quantised to the tile grid (~35 m off at zoom 6), so exact coordinates are now kept
+  in the feature properties.
+
 ## 0.4.0 — feedback from the first field test on a phone
 - **GeoPDF upside down (north ↔ south) fixed.** Some PDF writers measure the frame's control points
   (LPTS) from the top. The reader now follows the BBox orientation as written and, as a safety net,

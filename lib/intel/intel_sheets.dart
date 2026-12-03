@@ -1,0 +1,455 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../app/settings.dart';
+import '../app/theme.dart';
+import '../geo/geodesy.dart';
+import 'catalog.dart';
+import 'dataset.dart';
+import 'fire_style.dart';
+import 'intel_controller.dart';
+
+// ------------------------------------------------------------------ small shared pieces
+
+String hhmm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+String ago(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return 'just now';
+  if (d.inMinutes < 60) return '${d.inMinutes} min ago';
+  if (d.inHours < 48) return '${d.inHours} h ago';
+  return '${d.inDays} days ago';
+}
+
+/// Small outlined tag: data kind, online/offline, etc.
+class KindTag extends StatelessWidget {
+  const KindTag(this.text, {super.key, this.color});
+  final String text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? Theme.of(context).colorScheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(border: Border.all(color: c.withValues(alpha: 0.6)), borderRadius: BorderRadius.circular(Tok.rSmall)),
+      child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c, letterSpacing: 0.2)),
+    );
+  }
+}
+
+Color kindColor(BuildContext context, DataKind k) {
+  final d = Theme.of(context).extension<DataColors>()!;
+  return switch (k) {
+    DataKind.observation => d.observation,
+    DataKind.forecast => d.forecast,
+    DataKind.model => d.model,
+    DataKind.historical => d.historical,
+    DataKind.reference => d.mutedText,
+  };
+}
+
+/// One line describing a layer's current state. "Empty" and "no data" read differently on purpose.
+String resultLine(LayerResult r, DatasetDef d, IntelState s) {
+  final when = r.fetchedAt == null ? '' : ' · data from ${hhmm(r.fetchedAt!)} (${ago(r.fetchedAt!)})';
+  return switch (r.status) {
+    FetchStatus.idle => 'Not loaded',
+    FetchStatus.loading => r.features.isEmpty ? 'Loading…' : 'Updating… ${r.count} shown',
+    FetchStatus.ok => '${r.count} detections · ${s.window.label}$when${r.message.isEmpty ? '' : ' · ${r.message}'}',
+    FetchStatus.empty => 'No detections in ${s.area.name} · ${s.window.label}$when',
+    FetchStatus.error => 'No data — ${r.message}',
+  };
+}
+
+class FireLegend extends StatelessWidget {
+  const FireLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 12, runSpacing: 4, children: [
+        for (final c in kFireAgeClasses)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 11,
+              height: 11,
+              decoration: BoxDecoration(
+                color: Color(int.parse('FF${c.color.substring(1)}', radix: 16)),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.2),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(c.label, style: const TextStyle(fontSize: 12)),
+          ]),
+        Text('· faint = low confidence', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ]);
+}
+
+// ------------------------------------------------------------------ catalogue
+
+/// The intelligence catalogue: search, filters, favourites, area and time window, activation.
+Future<void> showIntelCatalog(BuildContext context, {required void Function(String basemapId) onBasemap}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        minChildSize: 0.35,
+        maxChildSize: 0.95,
+        builder: (_, sc) => _Catalog(scroll: sc, onBasemap: onBasemap),
+      ),
+    );
+
+enum _Filter { all, active, favorites }
+
+class _Catalog extends ConsumerStatefulWidget {
+  const _Catalog({required this.scroll, required this.onBasemap});
+  final ScrollController scroll;
+  final void Function(String basemapId) onBasemap;
+
+  @override
+  ConsumerState<_Catalog> createState() => _CatalogState();
+}
+
+class _CatalogState extends ConsumerState<_Catalog> {
+  final _q = TextEditingController();
+  _Filter _filter = _Filter.all;
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  bool _isActive(DatasetDef d, IntelState s, String basemap) {
+    final b = basemapDatasetFor(d.id);
+    return b != null ? b.basemapId == basemap : s.active.contains(d.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(intelProvider);
+    final basemap = ref.watch(settingsProvider.select((x) => x.basemap));
+    final ctl = ref.read(intelProvider.notifier);
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final q = _q.text.trim().toLowerCase();
+    final list = allDatasets.where((d) {
+      if (_filter == _Filter.active && !_isActive(d, s, basemap)) return false;
+      if (_filter == _Filter.favorites && !s.favorites.contains(d.id)) return false;
+      if (q.isEmpty) return true;
+      return '${d.name} ${d.provider} ${d.category.label} ${d.description}'.toLowerCase().contains(q);
+    }).toList();
+    final byCat = <DataCategory, List<DatasetDef>>{};
+    for (final d in list) {
+      (byCat[d.category] ??= []).add(d);
+    }
+    return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+      Text('Map intelligence', style: t.titleLarge),
+      const SizedBox(height: 2),
+      Text('Environmental data for your area. Only what you switch on is downloaded.',
+          style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(
+          child: SegmentedButton<TimeWindow>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            segments: [for (final w in TimeWindow.values) ButtonSegment(value: w, label: Text(w.label))],
+            selected: {s.window},
+            onSelectionChanged: (v) => ctl.setWindow(v.first),
+          ),
+        ),
+      ]),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        initialValue: s.areaId,
+        isDense: true,
+        decoration: const InputDecoration(labelText: 'Area', prefixIcon: Icon(Icons.crop_free, size: 20), isDense: true),
+        items: [for (final a in AreaOfInterest.all) DropdownMenuItem(value: a.id, child: Text(a.name))],
+        onChanged: (v) => v == null ? null : ctl.setArea(v),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _q,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(prefixIcon: Icon(Icons.search, size: 20), hintText: 'Search datasets', isDense: true),
+      ),
+      const SizedBox(height: 8),
+      Wrap(spacing: 6, children: [
+        for (final f in _Filter.values)
+          ChoiceChip(
+            label: Text(switch (f) { _Filter.all => 'All', _Filter.active => 'On map', _Filter.favorites => 'Favourites' }),
+            selected: _filter == f,
+            onSelected: (_) => setState(() => _filter = f),
+          ),
+      ]),
+      if (list.isEmpty)
+        const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Text('No dataset matches.'))),
+      for (final e in byCat.entries) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 16, 0, 6),
+          child: Text(e.key.label.toUpperCase(),
+              style: t.labelSmall?.copyWith(color: scheme.primary, letterSpacing: 1.1, fontWeight: FontWeight.w700)),
+        ),
+        for (final d in e.value) _DatasetRow(def: d, active: _isActive(d, s, basemap), onBasemap: widget.onBasemap),
+      ],
+      const SizedBox(height: 16),
+      Text('More datasets (rainfall, weather, flood, vegetation) are added stage by stage, each only after it '
+          'works with real provider data. Your own project layers are under the Layers button.',
+          style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+    ]);
+  }
+}
+
+class _DatasetRow extends ConsumerWidget {
+  const _DatasetRow({required this.def, required this.active, required this.onBasemap});
+  final DatasetDef def;
+  final bool active;
+  final void Function(String basemapId) onBasemap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(intelProvider);
+    final ctl = ref.read(intelProvider.notifier);
+    final b = basemapDatasetFor(def.id);
+    final r = s.resultOf(def.id);
+    final scheme = Theme.of(context).colorScheme;
+    final fav = s.favorites.contains(def.id);
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Tok.r),
+        onTap: () => showDatasetDetails(context, def, onBasemap: onBasemap),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(def.name, style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 4),
+                Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  KindTag(def.kind.label, color: kindColor(context, def.kind)),
+                  KindTag(def.online ? 'Online' : 'Offline'),
+                  if (b != null) const KindTag('Basemap'),
+                  Text(def.provider.split('(').first.trim(), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                ]),
+                if (b == null && active) ...[
+                  const SizedBox(height: 4),
+                  Text(resultLine(r, def, s),
+                      style: TextStyle(fontSize: 12, color: r.status == FetchStatus.error ? scheme.error : scheme.onSurfaceVariant)),
+                ],
+              ]),
+            ),
+            IconButton(
+              tooltip: fav ? 'Remove from favourites' : 'Add to favourites',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(fav ? Icons.star : Icons.star_border, color: fav ? const Color(0xFFF59F00) : null, size: 20),
+              onPressed: () => ctl.toggleFavorite(def.id),
+            ),
+            Switch(
+              value: active,
+              onChanged: (v) {
+                if (b != null) {
+                  onBasemap(v ? b.basemapId : 'osm');
+                } else {
+                  ctl.setActive(def.id, v);
+                }
+              },
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ dataset details
+
+Future<void> showDatasetDetails(BuildContext context, DatasetDef d, {void Function(String basemapId)? onBasemap}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.75,
+        maxChildSize: 0.95,
+        builder: (_, sc) => _Details(def: d, scroll: sc),
+      ),
+    );
+
+class _Details extends ConsumerWidget {
+  const _Details({required this.def, required this.scroll});
+  final DatasetDef def;
+  final ScrollController scroll;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(intelProvider);
+    final ctl = ref.read(intelProvider.notifier);
+    final r = s.resultOf(def.id);
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final overlay = basemapDatasetFor(def.id) == null;
+    Widget row(String k, String v) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 110, child: Text(k, style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant))),
+            Expanded(child: Text(v, style: const TextStyle(fontSize: 13))),
+          ]),
+        );
+    return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+      Text(def.name, style: t.titleLarge),
+      const SizedBox(height: 6),
+      Wrap(spacing: 6, children: [
+        KindTag(def.kind.label, color: kindColor(context, def.kind)),
+        KindTag(def.category.label),
+        KindTag(def.online ? 'Needs internet to refresh' : 'Offline'),
+      ]),
+      const SizedBox(height: 4),
+      Text(def.kind.meaning, style: t.bodySmall?.copyWith(color: kindColor(context, def.kind))),
+      const SizedBox(height: 10),
+      Text(def.description),
+      if (overlay && s.active.contains(def.id)) ...[
+        const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text('On the map', style: t.titleSmall)),
+                TextButton.icon(
+                  onPressed: r.status == FetchStatus.loading ? null : () => ctl.refresh(def.id, force: true),
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('Refresh'),
+                ),
+              ]),
+              Text(resultLine(r, def, s), style: TextStyle(color: r.status == FetchStatus.error ? scheme.error : null)),
+              if (def.id == 'firms') ...[const SizedBox(height: 10), const FireLegend()],
+              const SizedBox(height: 6),
+              Row(children: [
+                const Text('Opacity', style: TextStyle(fontSize: 12.5)),
+                Expanded(
+                  child: Slider(
+                    value: s.opacityOf(def.id),
+                    min: 0.2,
+                    max: 1,
+                    divisions: 8,
+                    onChanged: (v) => ctl.setOpacity(def.id, v),
+                  ),
+                ),
+              ]),
+              for (final n in r.notes) Text('· $n', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+              if (r.bytes > 0)
+                Text('· ${(r.bytes / 1024).round()} KB ${r.fromCache ? 'from the phone cache' : 'downloaded'}',
+                    style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+            ]),
+          ),
+        ),
+      ],
+      const SizedBox(height: 12),
+      row('Provider', def.provider),
+      row('Licence', def.license),
+      row('Data type', switch (def.type) {
+        DataType.points => 'Points (vector)',
+        DataType.lines => 'Lines (vector)',
+        DataType.polygons => 'Polygons (vector)',
+        DataType.raster => 'Raster',
+        DataType.tiles => 'Map tiles',
+      }),
+      row('Coverage', def.coverage),
+      row('Resolution', def.resolution),
+      row('Period', def.period),
+      row('Updates', def.updateFrequency),
+      if (r.fetchedAt != null) row('Last download', '${hhmm(r.fetchedAt!)} (${ago(r.fetchedAt!)})'),
+      const SizedBox(height: 10),
+      Text('Limitations', style: t.titleSmall),
+      const SizedBox(height: 4),
+      for (final l in def.limitations)
+        Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('· $l', style: const TextStyle(fontSize: 13))),
+      if (def.sourceUrl.isNotEmpty)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => launchUrl(Uri.parse(def.sourceUrl), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: const Text('Provider page'),
+          ),
+        ),
+    ]);
+  }
+}
+
+// ------------------------------------------------------------------ fire detection inspection
+
+Future<void> showFireDetection(BuildContext context, Map<String, Object?> props, List<double> lonLat, {required bool dms}) {
+  final ms = (props['ms'] as num?)?.toInt();
+  final t = ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  final wib = t?.add(const Duration(hours: 7));
+  String two(int v) => v.toString().padLeft(2, '0');
+  String stamp(DateTime d, String zone) => '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)} $zone';
+  final scan = (props['scan'] as num?)?.toDouble(), track = (props['track'] as num?)?.toDouble();
+  final conf = '${props['conf']}';
+  final coord = '${formatCoord(lonLat[1], true, dms)}, ${formatCoord(lonLat[0], false, dms)}';
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) {
+      final scheme = Theme.of(c).colorScheme;
+      final data = Theme.of(c).extension<DataColors>()!;
+      Widget row(String k, String v) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 120, child: Text(k, style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant))),
+              Expanded(child: Text(v, style: const TextStyle(fontSize: 13.5))),
+            ]),
+          );
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.local_fire_department, color: data.observation),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Fire detection (hotspot)', style: Theme.of(c).textTheme.titleLarge)),
+          ]),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, children: [
+            KindTag('Observation', color: data.observation),
+            KindTag('Confidence: $conf', color: conf == 'high' ? data.observation : (conf == 'low' ? data.mutedText : null)),
+          ]),
+          const SizedBox(height: 8),
+          Text('A satellite saw a hot spot in this pixel. It is not a confirmed fire — check on the ground or with '
+              'other sources before acting.',
+              style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 10),
+          row('Satellite', '${props['src']}${'${props['sat']}'.isEmpty ? '' : ' (${props['sat']})'}'),
+          if (t != null) row('Overpass', '${stamp(wib!, 'WIB')}\n${stamp(t, 'UTC')} · ${ago(t)}'),
+          row('Confidence', '$conf (provider value: ${props['conf_raw']})'),
+          if (props['frp'] != null) row('Fire radiative power', '${props['frp']} MW'),
+          if (props['bt'] != null) row('Brightness temp.', '${props['bt']} K'),
+          if (scan != null && track != null)
+            row('Pixel size', '${(scan * 1000).round()} × ${(track * 1000).round()} m — the fire can be anywhere in this pixel'),
+          row('Day / night', switch ('${props['dn']}') { 'D' => 'Day', 'N' => 'Night', _ => '—' }),
+          row('Pixel centre', coord),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, children: [
+            OutlinedButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: '${lonLat[1].toStringAsFixed(5)}, ${lonLat[0].toStringAsFixed(5)}'));
+                Navigator.pop(c);
+              },
+              icon: const Icon(Icons.copy, size: 18),
+              label: const Text('Copy coordinates'),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text('Source: NASA FIRMS (LANCE/EOSDIS), near real time.', style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+        ]),
+      );
+    },
+  );
+}

@@ -18,6 +18,12 @@ import '../geo/geodesy.dart';
 import '../gps/location.dart';
 import '../gps/recorder.dart';
 import '../gps/tracking_sheet.dart';
+import '../app/theme.dart';
+import '../intel/catalog.dart';
+import '../intel/dataset.dart';
+import '../intel/fire_style.dart';
+import '../intel/intel_controller.dart';
+import '../intel/intel_sheets.dart';
 import '../online/online.dart';
 import '../overlays/overlay_store.dart';
 import '../projects/import_service.dart';
@@ -210,6 +216,7 @@ class _MapViewState extends ConsumerState<_MapView> {
     await _pushGps();
     await _pushTool();
     await _pushRoute();
+    await _pushFire();
     if (!ref.read(annotationsVisibleProvider)) _setAnnotationsVisible(false);
     if (!_focusPending() && !_consumeTarget()) _fit();
     // once per project per session: the map is rebuilt whenever data is added or the basemap key changes
@@ -301,6 +308,13 @@ class _MapViewState extends ConsumerState<_MapView> {
     await _setSource(UserSource.tool, tool.toolFeatures());
     await _setSource(UserSource.toolVertices, tool.vertexFeatures());
     if (mounted) setState(() {});
+  }
+
+  Future<void> _pushFire() async {
+    final s = ref.read(intelProvider);
+    final on = s.active.contains('firms');
+    final r = s.resultOf('firms');
+    await _setSource(kFireSource, featureCollection(on ? fireMapFeatures(r, DateTime.now().toUtc(), s.opacityOf('firms')) : const []));
   }
 
   Future<void> _pushRoute() async {
@@ -432,9 +446,11 @@ class _MapViewState extends ConsumerState<_MapView> {
     final picks = <({String layerUid, int fid})>[];
     final overlayHits = <Map>[];
     String? annId, trackId;
+    Map? fire;
     for (final h in hits) {
       final props = (h is Map ? h['properties'] : null) as Map?;
       if (props == null) continue;
+      if (props['sensor'] != null && props['ms'] != null && fire == null) fire = h as Map;
       annId ??= props['ann_id'] as String?;
       trackId ??= props['track_id'] as String?;
       final uid = props['wmp_layer'];
@@ -448,6 +464,12 @@ class _MapViewState extends ConsumerState<_MapView> {
     }
     if (!mounted) return;
     if (annId != null) return _openAnnotation(annId);
+    if (fire != null) {
+      final fp = fire['properties'] as Map;
+      final lonLat = fp['lon'] is num && fp['lat'] is num ? [(fp['lon'] as num).toDouble(), (fp['lat'] as num).toDouble()] : ll;
+      return showFireDetection(context, (fire['properties'] as Map).cast<String, Object?>(), lonLat,
+          dms: ref.read(settingsProvider).coordFormat == 'dms');
+    }
     if (trackId != null) return _openTrack(trackId);
     if (overlayHits.isNotEmpty) {
       await _highlight(hits.whereType<Map>().where((h) => (h['properties'] as Map?)?['ovl_id'] != null).map((h) => h['geometry']).whereType<Map>().firstOrNull?.cast<String, Object?>());
@@ -687,6 +709,9 @@ class _MapViewState extends ConsumerState<_MapView> {
     ref.listen(tracksProvider, (_, _) => _pushTracks());
     ref.listen(recorderProvider, (_, _) => _pushLive());
     ref.listen(locationProvider, (_, _) => _pushGps());
+    ref.listen(intelProvider, (a, b) {
+      if (a?.results['firms'] != b.results['firms'] || a?.active != b.active || a?.opacity != b.opacity) _pushFire();
+    });
     final gps = ref.watch(locationProvider);
     final rec = ref.watch(recorderProvider);
     final settings = ref.watch(settingsProvider);
@@ -698,6 +723,7 @@ class _MapViewState extends ConsumerState<_MapView> {
     final m = manifest;
     final title = m?.projectName ?? (widget.overlays.any((o) => o.onMap) ? 'My data' : 'WanoMaps');
     final basemap = basemaps.where((x) => x.id == _activeId(settings.basemap)).firstOrNull;
+    final intel = ref.watch(intelProvider);
     return Scaffold(
       body: Stack(children: [
         MapLibreMap(
@@ -758,6 +784,7 @@ class _MapViewState extends ConsumerState<_MapView> {
                     label: '${rec.status == RecStatus.recording ? 'REC' : 'Paused'} · ${formatDistance(rec.stats.meters)}',
                     onTap: () => showTrackingSheet(context),
                   ),
+                if (intel.active.contains('firms')) _firePill(intel),
                 ValueListenableBuilder<bool?>(
                   valueListenable: online,
                   builder: (_, v, _) => v == false
@@ -789,6 +816,12 @@ class _MapViewState extends ConsumerState<_MapView> {
           right: 12,
           top: MediaQuery.paddingOf(context).top + 110,
           child: Column(children: [
+            MapRoundButton(
+              tooltip: 'Map intelligence',
+              active: intel.active.isNotEmpty,
+              onPressed: _openIntel,
+              child: const Icon(Icons.satellite_alt_outlined),
+            ),
             MapRoundButton(tooltip: 'Layers & legend', onPressed: _openLayers, child: const Icon(Icons.layers_outlined)),
             MapRoundButton(tooltip: 'Basemap', onPressed: _chooseBasemap, child: const Icon(Icons.map_outlined)),
             CompassButton(camera: camera, onReset: () => controller?.animateCamera(CameraUpdate.bearingTo(0)).then((_) => controller?.animateCamera(CameraUpdate.tiltTo(0)))),
@@ -861,10 +894,34 @@ class _MapViewState extends ConsumerState<_MapView> {
     );
   }
 
+  Widget _firePill(IntelState s) {
+    final r = s.resultOf('firms');
+    final data = Theme.of(context).extension<DataColors>();
+    return StatusPill(
+      icon: switch (r.status) {
+        FetchStatus.loading => Icons.downloading,
+        FetchStatus.error => Icons.cloud_off,
+        _ => Icons.local_fire_department,
+      },
+      color: r.status == FetchStatus.error ? Theme.of(context).colorScheme.error : data?.observation,
+      label: switch (r.status) {
+        FetchStatus.loading => r.features.isEmpty ? 'Fires · loading…' : 'Fires · ${r.count} · updating…',
+        FetchStatus.ok => 'Fires · ${r.count} · ${s.window.label}${r.message.isEmpty ? '' : ' · offline copy'}',
+        FetchStatus.empty => 'Fires · none · ${s.window.label}',
+        FetchStatus.error => 'Fires · no data',
+        FetchStatus.idle => 'Fires',
+      },
+      onTap: () => showDatasetDetails(context, allDatasets.firstWhere((d) => d.id == 'firms')),
+    );
+  }
+
+  Future<void> _openIntel() => showIntelCatalog(context, onBasemap: (id) => _setBasemap(id));
+
   String _attributionText(BasemapDef? b) {
     final parts = <String>[
       if (b != null && b.attribution.isNotEmpty) b.attribution,
       if (widget.project != null) 'Project data: ${manifest?.projectName ?? 'WMP'}',
+      if (ref.read(intelProvider).active.contains('firms')) 'Fires: NASA FIRMS',
     ];
     return parts.isEmpty ? 'WanoMaps' : parts.join(' · ');
   }
@@ -1004,10 +1061,16 @@ class _MapViewState extends ConsumerState<_MapView> {
       ),
     );
     if (choice == null || choice.id == current) return;
+    await _setBasemap(choice.id);
+  }
+
+  Future<void> _setBasemap(String basemapId) async {
+    final b = basemaps.where((x) => x.id == basemapId).firstOrNull;
+    if (b == null) return;
     for (final id in built.basemapLayerIds) {
-      await controller?.setLayerVisibility(id, id == choice.layerId);
+      await controller?.setLayerVisibility(id, id == b.layerId);
     }
-    ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: choice.id));
+    ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: b.id));
     _checkOnline();
   }
 
@@ -1156,9 +1219,9 @@ class _Toolbar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
       child: Material(
-        elevation: 2,
+        elevation: 1,
         color: s.surface,
-        borderRadius: BorderRadius.circular(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: s.outlineVariant)),
         child: Row(children: [
           if (enabled('mark')) item(Icons.add_location_alt_outlined, 'Mark', onMark),
           if (enabled('measure')) item(Icons.straighten, 'Measure', onMeasure),
@@ -1186,9 +1249,9 @@ class _ToolPanel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
       child: Material(
-        elevation: 3,
+        elevation: 1,
         color: s.surface,
-        borderRadius: BorderRadius.circular(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: s.outlineVariant)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [

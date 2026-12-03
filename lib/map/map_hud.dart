@@ -152,8 +152,8 @@ class MapRoundButton extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8),
       child: Material(
         color: active ? s.primaryContainer : s.surface,
-        shape: const CircleBorder(),
-        elevation: 2,
+        shape: CircleBorder(side: BorderSide(color: s.outlineVariant)),
+        elevation: 1,
         child: Tooltip(
           message: tooltip,
           child: InkWell(

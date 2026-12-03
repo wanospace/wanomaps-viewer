@@ -12,6 +12,7 @@ import '../overlays/overlay_item.dart';
 import '../wmp/style_translator.dart';
 import '../wmp/wmp_color.dart';
 import '../wmp/wmp_manifest.dart';
+import '../intel/fire_style.dart';
 import 'basemaps.dart';
 
 /// Bundled label fonts (see assets/glyphs): font-stack names have no spaces so file URLs stay plain.
@@ -254,6 +255,9 @@ void addUserLayers(BuiltStyle out, Map<String, Object?> sources, List<Map<String
     UserSource.tool, UserSource.toolVertices, UserSource.gps]) {
     sources[s] = {'type': 'geojson', 'data': empty};
   }
+  // intelligence overlays sit above project data and below the user's own drawings and GPS
+  sources[kFireSource] = {'type': 'geojson', 'data': empty};
+  layers.addAll(fireLayers());
   const poly = ['==', ['geometry-type'], 'Polygon'], notPoint = ['!=', ['geometry-type'], 'Point'], point = ['==', ['geometry-type'], 'Point'];
   const round = {'line-join': 'round', 'line-cap': 'round'};
   layers.addAll([
@@ -300,5 +304,5 @@ void addUserLayers(BuiltStyle out, Map<String, Object?> sources, List<Map<String
     {'id': 'u-gps-dot', 'type': 'circle', 'source': UserSource.gps, 'filter': point,
       'paint': {'circle-radius': 7, 'circle-color': '#1E88E5', 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 3}},
   ]);
-  out.userQueryableLayerIds.addAll(['u-ann-point', 'u-ann-line', 'u-ann-fill', 'u-tracks-line']);
+  out.userQueryableLayerIds.addAll(['u-ann-point', 'u-ann-line', 'u-ann-fill', 'u-tracks-line', kFirePointLayer]);
 }

@@ -5,10 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../gps/location.dart';
+import '../intel/intel_controller.dart';
 import '../projects/projects_screen.dart' show humanBytes;
 import 'settings.dart';
 
-const kAppVersion = '0.4.0';
+const kAppVersion = '0.5.0';
 
 final _storageProvider = FutureProvider.autoDispose<int>((ref) async {
   final docs = await getApplicationDocumentsDirectory();
@@ -139,11 +140,24 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: Text(ref.watch(_storageProvider).when(
               data: humanBytes, loading: () => 'Calculating…', error: (e, _) => 'Unknown')),
         ),
+        StatefulBuilder(builder: (context, setState) {
+          final ctl = ref.read(intelProvider.notifier);
+          return ListTile(
+            leading: const Icon(Icons.satellite_alt_outlined),
+            title: const Text('Map intelligence cache'),
+            subtitle: Text('${humanBytes(ctl.cacheBytes())} · downloaded data is kept up to 40 MB'),
+            trailing: TextButton(
+              onPressed: () => setState(ctl.clearCache),
+              child: const Text('Clear'),
+            ),
+          );
+        }),
         header('About'),
         const ListTile(
           title: Text('WanoMaps Viewer $kAppVersion'),
           subtitle: Text('Map data: © OpenStreetMap contributors · Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0) · '
-              'Terrain Tiles (Mapzen, AWS Open Data) · OpenTopoMap (CC-BY-SA) · MapLibre · Open Sans (Apache 2.0)'),
+              'Terrain Tiles (Mapzen, AWS Open Data) · OpenTopoMap (CC-BY-SA) · Fire detections: NASA FIRMS (LANCE/EOSDIS) · '
+              'MapLibre · Open Sans (Apache 2.0)'),
         ),
         const SizedBox(height: 32),
       ]),
