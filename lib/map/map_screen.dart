@@ -17,6 +17,7 @@ import '../app/settings.dart';
 import '../geo/geodesy.dart';
 import '../gps/location.dart';
 import '../gps/recorder.dart';
+import '../gps/tracking_sheet.dart';
 import '../online/online.dart';
 import '../overlays/overlay_store.dart';
 import '../projects/import_service.dart';
@@ -64,7 +65,6 @@ class MapScreen extends ConsumerWidget {
       project?.uid ?? '-',
       for (final o in overlays) o.id,
       for (final o in offline) o.id,
-      settings.esriKey.hashCode,
       settings.customUrl.hashCode,
     ].join('|');
     return _MapView(
@@ -129,7 +129,7 @@ class _MapViewState extends ConsumerState<_MapView> {
       manifest: manifest,
       styles: styles,
       basemaps: basemaps,
-      activeBasemap: settings.basemap,
+      activeBasemap: _activeId(settings.basemap),
       glyphs: widget.glyphs,
       overlays: widget.overlays,
       hiddenOverlays: ref.read(hiddenOverlaysProvider),
@@ -154,17 +154,20 @@ class _MapViewState extends ConsumerState<_MapView> {
     super.dispose();
   }
 
+  /// The saved basemap, or the default when it is no longer offered (removed file or provider).
+  String _activeId(String id) => basemaps.any((b) => b.id == id) ? id : kDefaultBasemap;
+
   BasemapDef? get _activeBasemap {
-    final id = ref.read(settingsProvider).basemap;
+    final id = _activeId(ref.read(settingsProvider).basemap);
     return basemaps.where((b) => b.id == id).firstOrNull;
   }
 
   List<double> get _center => [camera.value.lon, camera.value.lat];
 
-  /// Online indicator: DNS lookup of the active basemap's tile host (MapLibre reports no tile
+  /// Online indicator: HTTP HEAD to the active basemap's tile host (MapLibre reports no tile
   /// errors to Flutter). Offline basemaps / "None" need no network: no badge.
   Future<void> _checkOnline() async {
-    final host = _activeBasemap?.host;
+    final host = ref.read(settingsProvider).onlineServices ? _activeBasemap?.host : null;
     if (host == null) {
       online.value = null;
       return;
@@ -533,10 +536,10 @@ class _MapViewState extends ConsumerState<_MapView> {
           ),
           ListTile(
             leading: const Icon(Icons.open_in_new),
-            title: const Text('Open in Tracking'),
+            title: const Text('Open tracking'),
             onTap: () {
               Navigator.pop(c);
-              ref.read(currentTabProvider.notifier).state = 2;
+              showTrackingSheet(context);
             },
           ),
           const SizedBox(height: 8),
@@ -694,7 +697,7 @@ class _MapViewState extends ConsumerState<_MapView> {
     final scheme = Theme.of(context).colorScheme;
     final m = manifest;
     final title = m?.projectName ?? (widget.overlays.any((o) => o.onMap) ? 'My data' : 'WanoMaps');
-    final basemap = basemaps.where((x) => x.id == settings.basemap).firstOrNull;
+    final basemap = basemaps.where((x) => x.id == _activeId(settings.basemap)).firstOrNull;
     return Scaffold(
       body: Stack(children: [
         MapLibreMap(
@@ -753,7 +756,7 @@ class _MapViewState extends ConsumerState<_MapView> {
                     icon: rec.status == RecStatus.recording ? Icons.fiber_manual_record : Icons.pause,
                     color: const Color(0xFFD81B60),
                     label: '${rec.status == RecStatus.recording ? 'REC' : 'Paused'} · ${formatDistance(rec.stats.meters)}',
-                    onTap: () => ref.read(currentTabProvider.notifier).state = 2,
+                    onTap: () => showTrackingSheet(context),
                   ),
                 ValueListenableBuilder<bool?>(
                   valueListenable: online,
@@ -822,12 +825,13 @@ class _MapViewState extends ConsumerState<_MapView> {
                   onMark: _addMarker,
                   onMeasure: () => _chooseTool(measure: true),
                   onDraw: () => _chooseTool(measure: false),
-                  onTrack: () => ref.read(currentTabProvider.notifier).state = 2,
+                  onTrack: () => showTrackingSheet(context),
                   onRoute: () => setState(() {
                     tool.close();
                     panel = _Panel.route;
                   }),
                   recording: rec.status != RecStatus.idle,
+                  enabled: settings.tool,
                 ),
               _Panel.tool => _ToolPanel(
                   tool: tool,
@@ -959,7 +963,7 @@ class _MapViewState extends ConsumerState<_MapView> {
   }
 
   Future<void> _chooseBasemap() async {
-    final current = ref.read(settingsProvider).basemap;
+    final current = _activeId(ref.read(settingsProvider).basemap);
     final groups = <String, List<BasemapDef>>{};
     for (final b in basemaps) {
       (groups[b.group] ??= []).add(b);
@@ -1118,9 +1122,18 @@ class _Attribution extends StatelessWidget {
 }
 
 class _Toolbar extends StatelessWidget {
-  const _Toolbar({required this.onMark, required this.onMeasure, required this.onDraw, required this.onTrack, required this.onRoute, required this.recording});
+  const _Toolbar({
+    required this.onMark,
+    required this.onMeasure,
+    required this.onDraw,
+    required this.onTrack,
+    required this.onRoute,
+    required this.recording,
+    required this.enabled,
+  });
   final VoidCallback onMark, onMeasure, onDraw, onTrack, onRoute;
   final bool recording;
+  final bool Function(String tool) enabled; // tools switched off in Settings are not shown
 
   @override
   Widget build(BuildContext context) {
@@ -1139,6 +1152,7 @@ class _Toolbar extends StatelessWidget {
             ),
           ),
         );
+    if (!kAllTools.any(enabled) && !recording) return const SizedBox(height: 10);
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
       child: Material(
@@ -1146,11 +1160,13 @@ class _Toolbar extends StatelessWidget {
         color: s.surface,
         borderRadius: BorderRadius.circular(16),
         child: Row(children: [
-          item(Icons.add_location_alt_outlined, 'Mark', onMark),
-          item(Icons.straighten, 'Measure', onMeasure),
-          item(Icons.draw_outlined, 'Draw', onDraw),
-          item(recording ? Icons.fiber_manual_record : Icons.route_outlined, 'Track', onTrack, color: recording ? const Color(0xFFD81B60) : null),
-          item(Icons.directions_outlined, 'Route', onRoute),
+          if (enabled('mark')) item(Icons.add_location_alt_outlined, 'Mark', onMark),
+          if (enabled('measure')) item(Icons.straighten, 'Measure', onMeasure),
+          if (enabled('draw')) item(Icons.draw_outlined, 'Draw', onDraw),
+          // an active recording always keeps its button, even if the tool was switched off meanwhile
+          if (enabled('track') || recording)
+            item(recording ? Icons.fiber_manual_record : Icons.route_outlined, 'Track', onTrack, color: recording ? const Color(0xFFD81B60) : null),
+          if (enabled('route')) item(Icons.directions_outlined, 'Route', onRoute),
         ]),
       ),
     );

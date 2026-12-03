@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../app/settings.dart';
 import 'package:geolocator/geolocator.dart';
 
 /// Real device location through the platform's fused provider (no simulated positions).
@@ -43,12 +46,31 @@ class GpsState {
 class LocationController extends Notifier<GpsState> {
   StreamSubscription<Position>? _sub;
   StreamSubscription<ServiceStatus>? _serviceSub;
+  AppLifecycleListener? _life;
+  bool _pausedByApp = false;
 
   @override
   GpsState build() {
+    // Viewing GPS stops while the app is in the background (saves battery); a recording keeps its
+    // foreground service and is never paused here.
+    _life = AppLifecycleListener(
+      onHide: () {
+        if (_sub != null && !state.background) {
+          _pausedByApp = true;
+          stop();
+        }
+      },
+      onShow: () {
+        if (_pausedByApp) {
+          _pausedByApp = false;
+          start();
+        }
+      },
+    );
     ref.onDispose(() {
       _sub?.cancel();
       _serviceSub?.cancel();
+      _life?.dispose();
     });
     return const GpsState();
   }
@@ -74,10 +96,13 @@ class LocationController extends Notifier<GpsState> {
         return false;
       }
       await _sub?.cancel();
+      // Battery saver (viewing only): a fix every 3 s and only after 3 m of movement. Recording always
+      // uses every fix, the track would be wrong otherwise.
+      final saver = !background && ref.read(settingsProvider).batterySaver;
       final settings = AndroidSettings(
         accuracy: LocationAccuracy.best,
-        distanceFilter: 0,
-        intervalDuration: const Duration(seconds: 1),
+        distanceFilter: saver ? 3 : 0,
+        intervalDuration: Duration(seconds: saver ? 3 : 1),
         // With a foreground-service notification Android keeps delivering fixes while the screen
         // is locked or the app is in the background — needed for tracking, not for plain viewing.
         foregroundNotificationConfig: background
@@ -114,6 +139,13 @@ class LocationController extends Notifier<GpsState> {
         start(background: state.background);
       }
     });
+  }
+
+  /// Re-applies the GPS settings (battery saver) to a running viewing stream.
+  Future<void> applySettings() async {
+    if (_sub == null || state.background) return;
+    await stop();
+    await start();
   }
 
   Future<void> stop() async {

@@ -1,5 +1,25 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.4.0 — feedback from the first field test on a phone
+- **GeoPDF upside down (north ↔ south) fixed.** Some PDF writers measure the frame's control points
+  (LPTS) from the top. The reader now follows the BBox orientation as written and, as a safety net,
+  never accepts a mirrored georeference (a real map is never mirrored): it flips the frame north-up
+  and notes it in the import report. GeoPDFs already imported with 0.3.0 are repaired automatically
+  when drawn — no re-import needed. Tests: `test/unit/geopdf_test.dart`.
+- **Settings simplified.** The ArcGIS key field and the key-based "Satellite HD (Esri)" basemap are
+  gone. The basemap list only shows sources that work without any account. The own tile server moved
+  under "Advanced" and is listed only once a valid URL is set. New: theme Auto/Light/Dark.
+- **Tracking tab removed.** The Track button on the map opens tracking as a sheet over the map
+  (GPS status, record/pause/stop, live stats, saved tracks, export). The red REC badge opens it too.
+  Navigation is now Maps · Library · Settings.
+- **Lighter by choice.** Each map tool (Mark, Measure, Draw, Track, Route) can be hidden. "Online
+  services" turns place search, routing and the connection check off completely. **Battery saver**
+  makes the "My location" GPS update every 3 s / 3 m (recording keeps full detail). The viewing GPS now
+  pauses while the app is in the background (it used to keep running at 1 Hz).
+- Stage 0 audit for the Environmental & Plantation Intelligence direction:
+  `docs/intelligence_stage0_audit.md`.
+
+
 Version 0.3.0. Builds on 0.2.0; nothing from 0.2.0 was removed (WMP import, labels, overlays, GeoPDF,
 PDF reader, satellite basemaps, settings all kept and re-checked).
 

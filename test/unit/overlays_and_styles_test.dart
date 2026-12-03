@@ -99,7 +99,7 @@ void main() {
         overlays: [overlay]);
     final layers = (built.style['layers'] as List).cast<Map>();
     final vis = {for (final l in layers.where((l) => '${l['id']}'.startsWith('basemap-'))) l['id']: (l['layout'] as Map)['visibility']};
-    // esri/custom need settings; terrain (hillshade) and topo need nothing
+    // custom needs a URL; terrain (hillshade) and topo need nothing
     expect(vis, {'basemap-osm': 'none', 'basemap-s2': 'visible', 'basemap-terrain': 'none', 'basemap-topo': 'none'});
     final ids = layers.map((l) => '${l['id']}').toList();
     expect(ids.indexOf('u-gps-dot'), ids.length - 1, reason: 'GPS dot drawn on top');
@@ -113,8 +113,10 @@ void main() {
     expect(ob.online, isFalse);
     expect(ob.host, isNull);
     expect(built.style['glyphs'], startsWith('file:///'));
-    expect(basemaps.firstWhere((b) => b.id == 'esri').available, isFalse);
-    final withKey = basemapCatalogue(const BasemapSettings(esriKey: 'abc'));
-    expect(withKey.firstWhere((b) => b.id == 'esri').tiles, contains('token=abc'));
+    // only usable basemaps are listed: no key-based provider, custom only once a valid URL is set
+    expect(basemaps.every((b) => b.available), isTrue);
+    expect(basemaps.any((b) => b.id == 'custom'), isFalse);
+    final custom = basemapCatalogue(const BasemapSettings(customUrl: 'https://t.example/{z}/{x}/{y}.png'));
+    expect(custom.firstWhere((b) => b.id == 'custom').tiles, 'https://t.example/{z}/{x}/{y}.png');
   });
 }

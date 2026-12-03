@@ -1,10 +1,11 @@
 /// Basemap providers. Pure Dart.
 ///
-/// Only sources whose terms allow this use are offered (architecture decision V7). Adding a
+/// Only sources whose terms allow this use and that work without any account or key are offered
+/// (architecture decision V7; the key-based Esri imagery was removed in 0.4.0). A basemap that is not
+/// usable (custom URL not set) is simply not listed. Adding a
 /// provider = adding one [BasemapDef] to [basemapCatalogue]:
 /// * OpenStreetMap standard tiles — light use under the OSMF tile usage policy, attribution shown.
 /// * Sentinel-2 cloudless by EOX — free, no key, ~10 m imagery, CC BY-NC-SA 4.0 (non-commercial).
-/// * Esri World Imagery — high-resolution imagery through the user's own ArcGIS Location Platform key.
 /// * Terrain — hillshade computed on the phone from Terrain Tiles on AWS (Mapzen terrarium DEM,
 ///   AWS Open Data; attribution to Mapzen and the data sources).
 /// * OpenTopoMap — topographic map, CC-BY-SA, light use with attribution.
@@ -53,8 +54,8 @@ class OfflineBasemap {
 }
 
 class BasemapSettings {
-  const BasemapSettings({this.esriKey = '', this.customUrl = '', this.customName = '', this.offline = const []});
-  final String esriKey, customUrl, customName;
+  const BasemapSettings({this.customUrl = '', this.customName = '', this.offline = const []});
+  final String customUrl, customName;
   final List<OfflineBasemap> offline;
 }
 
@@ -80,18 +81,6 @@ List<BasemapDef> basemapCatalogue(BasemapSettings s) {
       maxZoom: 15,
       attribution: 'Sentinel-2 cloudless – s2maps.eu by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2023)',
     ),
-    BasemapDef(
-      id: 'esri',
-      name: 'Satellite HD (Esri)',
-      subtitle: s.esriKey.isEmpty ? 'Needs your ArcGIS key — add it in Settings' : 'High resolution · your ArcGIS key',
-      tiles: s.esriKey.isEmpty
-          ? null
-          : 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-              '?token=${Uri.encodeQueryComponent(s.esriKey.trim())}',
-      attribution: 'Esri, Maxar, Earthstar Geographics, and the GIS User Community',
-      available: s.esriKey.isNotEmpty,
-      unavailableReason: 'Add an ArcGIS Location Platform API key in Settings.',
-    ),
     const BasemapDef(
       id: 'terrain',
       name: 'Terrain',
@@ -109,7 +98,8 @@ List<BasemapDef> basemapCatalogue(BasemapSettings s) {
       maxZoom: 17,
       attribution: 'Map data © OpenStreetMap contributors, SRTM · style © OpenTopoMap (CC-BY-SA)',
     ),
-    BasemapDef(
+    if (customOk)
+      BasemapDef(
       id: 'custom',
       name: s.customName.trim().isEmpty ? 'Custom tiles' : s.customName.trim(),
       subtitle: customOk ? Uri.parse(custom.replaceAll(RegExp(r'[{}]'), '')).host : 'Set an https XYZ URL in Settings',

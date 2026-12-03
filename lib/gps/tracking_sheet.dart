@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../app/app.dart';
 import '../geo/geodesy.dart';
 import '../map/map_target.dart';
 import '../userdata/annotation.dart';
@@ -19,15 +18,31 @@ String _date(DateTime? t) {
   return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
 
+/// Opens tracking as a sheet over the map (no separate tab): GPS status, recording, saved tracks.
+Future<void> showTrackingSheet(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.55,
+        minChildSize: 0.3,
+        maxChildSize: 0.95,
+        builder: (_, sc) => TrackingPanel(scroll: sc),
+      ),
+    );
+
 /// GPS status, track recording (real fixes only) and the saved-track history.
-class TrackingScreen extends ConsumerStatefulWidget {
-  const TrackingScreen({super.key});
+class TrackingPanel extends ConsumerStatefulWidget {
+  const TrackingPanel({super.key, this.scroll});
+  final ScrollController? scroll;
 
   @override
-  ConsumerState<TrackingScreen> createState() => _TrackingScreenState();
+  ConsumerState<TrackingPanel> createState() => _TrackingPanelState();
 }
 
-class _TrackingScreenState extends ConsumerState<TrackingScreen> {
+class _TrackingPanelState extends ConsumerState<TrackingPanel> {
   Timer? _tick; // refreshes the elapsed time while recording
 
   @override
@@ -80,7 +95,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     if (f == null) return;
     ref.read(visibleTracksProvider.notifier).set(t.id, true);
     ref.read(mapTargetProvider.notifier).state = MapTarget(bounds: geometryBounds(f['geometry'] as Map<String, Object?>)!);
-    ref.read(currentTabProvider.notifier).state = 0;
+    Navigator.maybePop(context);
   }
 
   Future<void> _rename(Track t) async {
@@ -141,16 +156,18 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
             Text(k, style: t.bodySmall),
           ]),
         );
-    return Scaffold(
-      appBar: AppBar(title: const Text('Tracking'), actions: [
-        if (tracks.isNotEmpty)
-          IconButton(
-            tooltip: 'Export all tracks',
-            icon: const Icon(Icons.ios_share),
-            onPressed: () => exportUserData(context, tracks: tracks, baseName: 'WanoMaps tracks'),
-          ),
-      ]),
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 24), children: [
+    return Material(
+      color: Colors.transparent,
+      child: ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(12, 0, 12, 24), children: [
+        Row(children: [
+          Expanded(child: Text('Tracking', style: t.titleLarge)),
+          if (tracks.isNotEmpty)
+            IconButton(
+              tooltip: 'Export all tracks',
+              icon: const Icon(Icons.ios_share),
+              onPressed: () => exportUserData(context, tracks: tracks, baseName: 'WanoMaps tracks'),
+            ),
+        ]),
         Card(
           child: ListTile(
             leading: Icon(
@@ -221,9 +238,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                 if (rec.status != RecStatus.idle) ...[
                   FilledButton.icon(onPressed: _stop, icon: const Icon(Icons.stop), label: const Text('Stop & save')),
                   OutlinedButton.icon(
-                    onPressed: () => ref.read(currentTabProvider.notifier).state = 0,
+                    onPressed: () => Navigator.maybePop(context),
                     icon: const Icon(Icons.map_outlined),
-                    label: const Text('Map'),
+                    label: const Text('Back to map'),
                   ),
                 ],
               ]),

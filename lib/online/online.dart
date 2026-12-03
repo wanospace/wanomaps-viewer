@@ -11,7 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-const kUserAgent = 'WanoMaps-Viewer/0.3 (mobile GIS viewer; Flutter)';
+const kUserAgent = 'WanoMaps-Viewer/0.4 (mobile GIS viewer; Flutter)';
 const kNominatimUrl = 'https://nominatim.openstreetmap.org/search';
 const kValhallaUrl = 'https://valhalla1.openstreetmap.de/route';
 

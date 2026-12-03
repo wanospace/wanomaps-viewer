@@ -25,9 +25,10 @@ class OverlayItem {
   int get pageCount => (json['pages'] as num?)?.toInt() ?? 0;
   List<String> get notes => [for (final n in (json['notes'] as List? ?? const [])) '$n'];
   BBox? get bbox => BBox.fromJson(json['bbox']);
-  List<List<double>>? get corners => (json['corners'] as List?)
-      ?.map((c) => [for (final v in c as List) (v as num).toDouble()])
-      .toList();
+  List<List<double>>? get corners {
+    final c = (json['corners'] as List?)?.map((c) => [for (final v in c as List) (v as num).toDouble()]).toList();
+    return c == null ? null : northUpCorners(c);
+  }
   DateTime? get importedAt => DateTime.tryParse('${json['imported_at']}');
   String get geojsonPath => p.join(dir, 'data.geojson');
   String get imagePath => p.join(dir, 'map.jpg');
@@ -35,3 +36,13 @@ class OverlayItem {
   bool get onMap => kind != OverlayKind.pdf;
 }
 
+
+/// Image corners [TL, TR, BR, BL] as [lon, lat]. A real map is never mirrored: if the corners describe
+/// a mirror image (right × up has a negative sign), the frame was read upside down — swap top and bottom.
+/// Also repairs GeoPDFs imported by 0.2/0.3.0, which stored such corners.
+List<List<double>> northUpCorners(List<List<double>> c) {
+  if (c.length != 4) return c;
+  final rx = c[1][0] - c[0][0], ry = c[1][1] - c[0][1]; // TL → TR
+  final ux = c[0][0] - c[3][0], uy = c[0][1] - c[3][1]; // BL → TL
+  return rx * uy - ry * ux < 0 ? [c[3], c[2], c[1], c[0]] : c;
+}

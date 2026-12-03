@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -8,41 +9,81 @@ import 'package:path_provider/path_provider.dart';
 
 import '../map/basemaps.dart';
 
+/// Map tools that can be switched off to keep the screen (and the phone) light.
+const kAllTools = ['mark', 'measure', 'draw', 'track', 'route'];
+
 /// User settings, stored as one small JSON file (no extra plugin).
 class AppSettings {
   const AppSettings({
     this.basemap = kDefaultBasemap,
-    this.esriKey = '',
     this.customUrl = '',
     this.customName = '',
     this.coordFormat = 'dd',
+    this.theme = 'system',
+    this.tools = kAllTools,
+    this.onlineServices = true,
+    this.batterySaver = false,
   });
 
-  final String basemap, esriKey, customUrl, customName;
+  final String basemap, customUrl, customName;
   final String coordFormat; // dd | dms
+  final String theme; // system | light | dark
+  final List<String> tools; // enabled map tools, see kAllTools
+  /// Place search, routing and the connection check. Off = the app never contacts those services.
+  final bool onlineServices;
+  /// Lighter GPS while only viewing (fix every 3 s / 3 m). Recording is never affected.
+  final bool batterySaver;
+
+  bool tool(String id) => tools.contains(id) && (id != 'route' || onlineServices);
+
+  ThemeMode get themeMode => switch (theme) { 'light' => ThemeMode.light, 'dark' => ThemeMode.dark, _ => ThemeMode.system };
 
   BasemapSettings get basemapSettings => basemapSettingsWith(const []);
   BasemapSettings basemapSettingsWith(List<OfflineBasemap> offline) =>
-      BasemapSettings(esriKey: esriKey, customUrl: customUrl, customName: customName, offline: offline);
+      BasemapSettings(customUrl: customUrl, customName: customName, offline: offline);
 
-  AppSettings copyWith({String? basemap, String? esriKey, String? customUrl, String? customName, String? coordFormat}) =>
+  AppSettings copyWith({
+    String? basemap,
+    String? customUrl,
+    String? customName,
+    String? coordFormat,
+    String? theme,
+    List<String>? tools,
+    bool? onlineServices,
+    bool? batterySaver,
+  }) =>
       AppSettings(
         basemap: basemap ?? this.basemap,
-        esriKey: esriKey ?? this.esriKey,
         customUrl: customUrl ?? this.customUrl,
         customName: customName ?? this.customName,
         coordFormat: coordFormat ?? this.coordFormat,
+        theme: theme ?? this.theme,
+        tools: tools ?? this.tools,
+        onlineServices: onlineServices ?? this.onlineServices,
+        batterySaver: batterySaver ?? this.batterySaver,
       );
 
-  Map<String, Object?> toJson() =>
-      {'basemap': basemap, 'esri_key': esriKey, 'custom_url': customUrl, 'custom_name': customName, 'coord_format': coordFormat};
+  Map<String, Object?> toJson() => {
+        'basemap': basemap,
+        'custom_url': customUrl,
+        'custom_name': customName,
+        'coord_format': coordFormat,
+        'theme': theme,
+        'tools': tools,
+        'online_services': onlineServices,
+        'battery_saver': batterySaver,
+      };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
-        basemap: j['basemap'] as String? ?? kDefaultBasemap,
-        esriKey: j['esri_key'] as String? ?? '',
+        // 'esri' (Satellite HD with a personal key) was removed in 0.4.0 → fall back to the default
+        basemap: switch (j['basemap']) { final String b when b != 'esri' => b, _ => kDefaultBasemap },
         customUrl: j['custom_url'] as String? ?? '',
         customName: j['custom_name'] as String? ?? '',
         coordFormat: j['coord_format'] as String? ?? 'dd',
+        theme: j['theme'] as String? ?? 'system',
+        tools: j['tools'] is List ? [for (final t in j['tools'] as List) '$t'] : kAllTools,
+        onlineServices: j['online_services'] as bool? ?? true,
+        batterySaver: j['battery_saver'] as bool? ?? false,
       );
 }
 

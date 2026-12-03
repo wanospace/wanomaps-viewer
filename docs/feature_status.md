@@ -2,7 +2,7 @@
 
 Legend: **Not started** · **In progress** · **Implemented** (code exists, compiles) · **Tested** (automated tests pass) · **Verified** (checked on a real device with real data). "Verified (emulator)" = checked by hand on the Android 15 emulator; GPS there comes from `adb emu geo fix`, so field behaviour on a real phone is **still to be checked by the owner**
 
-Last update: 2026-12-03 (v0.3.0, Phase 2 — see `docs/phase2_changelog.md`). Earlier: v0.2.0 — Flutter 3.50.1 / Dart 3.14, Android SDK 36. Emulator check on Android 15 (x86_64, **GPU host** — the software renderer SwiftShader draws no map text at all, not even MapLibre's own demo style) with the owner's real package re-exported by Builder 0.7.0.
+Last update: 2026-12-03 (v0.4.0 — GeoPDF north-up fix, simpler Settings, tracking sheet, feature switches; v0.3.0 Phase 2 — see `docs/phase2_changelog.md`). Earlier: v0.2.0 — Flutter 3.50.1 / Dart 3.14, Android SDK 36. Emulator check on Android 15 (x86_64, **GPU host** — the software renderer SwiftShader draws no map text at all, not even MapLibre's own demo style) with the owner's real package re-exported by Builder 0.7.0.
 
 Fixed in 0.2.0: Anotasi labels (Builder 0.7.0 exports rule-based labels; Viewer draws one label layer per rule with offline glyphs). Remaining gaps: feature sheet title falls back to the layer name when no title field is set in the Builder; KML GroundOverlay images and LGIDict-style GeoPDFs are not placed yet.
 
@@ -26,7 +26,7 @@ Fixed in 0.2.0: Anotasi labels (Builder 0.7.0 exports rule-based labels; Viewer 
 | Overlays | KML / KMZ / GPX / GeoJSON (WGS 84) on the map: colour per file, names as labels, tap to identify, show/hide, zoom to | Verified (emulator) | patroli.kml (points+line+labels), track.gpx (track+waypoint); parser tests in `test/unit/overlays_and_styles_test.dart` |
 | Projects | Open .wmp from other apps (Android intent filter) | Not started | |
 | Map | MapLibre workspace, project style, fit to project, zoom, compass, centre coordinates | Verified (emulator) | real Builder.wmp: fits Kalimantan Timur, SK_Kawasan categories (APL/CA/HL/HP/HPK/HPT) in QGIS colours, Aresta blocks at z10, OSM basemap |
-| Map | Basemaps: Street map (OSM), Satellite (Sentinel-2 cloudless, free), Satellite HD (Esri, user's own ArcGIS key), custom XYZ, none | Verified (emulator) | OSM + Sentinel-2 switch instantly (all in one style, hidden ones download nothing); Esri needs a key — not tested |
+| Map | Basemaps: Street map (OSM), Satellite (Sentinel-2 cloudless, free), Terrain, Topographic, own tile server (Advanced), offline MBTiles, none — only usable ones listed | Verified (emulator) | Esri (key-based) removed in 0.4.0 |
 | Map | Offline raster tilesets (`mbtiles://`) | Verified (emulator) | raster.wmp fixture (DEM tiles z12–14) drawn over satellite; this is the path ECW/GeoTIFF aerial photos take (Builder tiles them on export) |
 | Layers | Layer panel: groups, visibility, legend swatches incl. categories | Verified (emulator) | toggling SK_Kawasan off/on works; `lib/map/layer_panel.dart` |
 | Attributes | Feature sheet: roles, aliases, field order, hidden fields, linked documents (open with system viewer) | Verified (emulator) | identify on SK_Kawasan shows all attributes; documents not yet tested (package has none linked); `lib/map/feature_sheet.dart` |
@@ -42,7 +42,7 @@ Fixed in 0.2.0: Anotasi labels (Builder 0.7.0 exports rule-based labels; Viewer 
 | Measure (P2-D) | Distance / area, geodesic, segment labels, vertex select/move/delete, undo, save | Verified (emulator) + Tested | `test/unit/tools_test.dart`; area 7.56 ha → move vertex → 3.81 ha |
 | Draw (P2-D) | Point / line / polygon with style, Edit shape | Tested | shares the measure tool code; line/polygon drawing not separately checked by hand |
 | GPS (P2-E) | Real GPS, permission states, accuracy circle, heading, follow, zoom on first fix | Verified (emulator) | real phone: owner to check |
-| Tracking (P2-E) | Record/pause/stop, live stats, foreground service, screen off, history, rename, delete | Verified (emulator) | points kept arriving with the screen off (13 → 30); long sessions and battery saver on a real phone: owner to check |
+| Tracking (P2-E) | Record/pause/stop, live stats, foreground service, screen off, history, rename, delete — as a sheet over the map (0.4.0, no tab) | Verified (emulator) | points kept arriving with the screen off (13 → 30); long sessions and battery saver on a real phone: owner to check |
 | PDF (P2-F) | Reader + GeoPDF | Verified (emulator) | unchanged from 0.2.0 |
 | Search (P2-G) | Coordinates, markers, layers, GeoPackage attributes (offline); places via Nominatim (online, on submit only) | Verified (emulator) | "Monas Jakarta" → Monumen Nasional, fly-to + highlight |
 | Routing (P2-G) | Valhalla (FOSSGIS) walking/driving, distance, ETA, steps; labelled Online only | Verified (emulator) | GPS → Monas: 2.92 km, 38 min walking, line drawn. Public demo server, fair use; no offline routing |

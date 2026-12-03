@@ -124,7 +124,10 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
     return hits;
   }
 
+  bool get _onlineOn => ref.read(settingsProvider).onlineServices;
+
   Future<void> _online() async {
+    if (!_onlineOn) return;
     final q = _q.text.trim();
     if (q.isEmpty) return;
     setState(() {
@@ -178,7 +181,8 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
                   title: Text('Search tips'),
                   subtitle: Text('Coordinates: -6.2088, 106.8456 or 6°12\'31"S 106°50\'44"E\n'
                       'Your markers, project layers and feature attributes are searched on the phone.\n'
-                      'Places and addresses are searched online (OpenStreetMap Nominatim) when you press Search.'),
+                      'Places and addresses are searched online (OpenStreetMap Nominatim) when you press Search '
+                      '— if Online services are on in Settings.'),
                 ),
               for (final h in _local)
                 ListTile(
@@ -190,7 +194,7 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
                     if (target != null) Navigator.pop(context, target);
                   },
                 ),
-              if (_q.text.trim().isNotEmpty) ...[
+              if (_q.text.trim().isNotEmpty && ref.watch(settingsProvider).onlineServices) ...[
                 const Divider(),
                 ListTile(
                   leading: _busy ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.public),

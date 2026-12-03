@@ -40,6 +40,8 @@ class GeoViewport {
     required this.datum,
     required this.ax,
     required this.ay,
+    this.flipU = false,
+    this.flipV = false,
   });
 
   final int pageIndex; // 0-based
@@ -49,10 +51,13 @@ class GeoViewport {
   final List<List<double>> corners;
   final String name, datum;
   final List<double> ax, ay; // lon/lat = a0·u + a1·v + a2 over the viewport unit square
+  final bool flipU, flipV; // LPTS axes run opposite to the page axes
 
   /// Longitude/latitude of a point given in PDF page units (points, origin bottom-left).
   List<double> lonLatAtPdf(double x, double y) {
-    final u = (x - bbox[0]) / (bbox[2] - bbox[0]), v = (y - bbox[1]) / (bbox[3] - bbox[1]);
+    var u = (x - bbox[0]) / (bbox[2] - bbox[0]), v = (y - bbox[1]) / (bbox[3] - bbox[1]);
+    if (flipU) u = 1 - u;
+    if (flipV) v = 1 - v;
     return [ax[0] * u + ax[1] * v + ax[2], ay[0] * u + ay[1] * v + ay[2]];
   }
 
@@ -403,7 +408,22 @@ GeoPdfInfo readGeoPdf(Uint8List bytes) {
       final src = [for (var k = 0; k + 1 < lpts.length; k += 2) [lpts[k], lpts[k + 1]]];
       final ax = _affine(src, lons), ay = _affine(src, lats);
       if (ax == null || ay == null) continue;
-      List<double> at(double u, double v) => [ax[0] * u + ax[1] * v + ax[2], ay[0] * u + ay[1] * v + ay[2]];
+      // LPTS are relative to the BBox as written: a writer that lists BBox top-down (y0 > y1) measures
+      // v from the top. And a map is never mirrored — if the fit still describes a mirror image, the
+      // writer's v axis runs top-down anyway: flip it (otherwise the map shows up north-south inverted).
+      final flipU = bbox[2] < bbox[0];
+      var flipV = bbox[3] < bbox[1];
+      final det = (ax[0] * ay[1] - ax[1] * ay[0]) * (flipU ? -1 : 1) * (flipV ? -1 : 1);
+      if (det < 0) {
+        flipV = !flipV;
+        notes.add('Page ${pi + 1}: the map frame is stored upside down in the file; it was turned north-up.');
+      }
+      List<double> at(double u, double v) {
+        if (flipU) u = 1 - u;
+        if (flipV) v = 1 - v;
+        return [ax[0] * u + ax[1] * v + ax[2], ay[0] * u + ay[1] * v + ay[2]];
+      }
+
       final corners = [at(0, 1), at(1, 1), at(1, 0), at(0, 0)];
       if (corners.any((c) => c[0].abs() > 180 || c[1].abs() > 90 || c.any((x) => x.isNaN))) continue;
       final gcs = doc.resolve(measure['GCS']);
@@ -418,6 +438,8 @@ GeoPdfInfo readGeoPdf(Uint8List bytes) {
         datum: datum,
         ax: ax,
         ay: ay,
+        flipU: flipU,
+        flipV: flipV,
       ));
     }
   }

@@ -75,7 +75,7 @@ class ScaleBar extends StatelessWidget {
           final mpp = metersPerPixel(c.lat, c.zoom);
           if (!mpp.isFinite || mpp <= 0) return const SizedBox.shrink();
           final (m, px) = niceLength(mpp);
-          final ink = Theme.of(context).colorScheme.onSurface;
+          const ink = Color(0xFF111827); // drawn on the map, not on a panel: same dark ink in light and dark theme
           return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             _halo(Text(m >= 1000 ? '${(m / 1000).toStringAsFixed(m >= 10000 ? 0 : (m % 1000 == 0 ? 0 : 1))} km' : '${m.round()} m',
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: ink))),

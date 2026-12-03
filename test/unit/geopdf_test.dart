@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:wanomaps_viewer/overlays/overlay_item.dart' show northUpCorners;
 import 'package:wanomaps_viewer/pdf/geopdf.dart';
 
 void main() {
@@ -39,6 +40,26 @@ void main() {
     for (var k = 0; k < 4; k++) {
       close(frame[k], want[k] as List, tol: 1e-4);
     }
+  });
+
+  test('top-down LPTS (writer measures v from the top) is turned north-up, not mirrored', () {
+    // same file, control points listed as if v grew downwards (same byte length → xref stays valid)
+    final bytes = File('$dir/geo_gdal.pdf').readAsBytesSync();
+    final text = latin1.decode(bytes).replaceFirst('/LPTS [ 0 1 0 0 1 0 1 1 ]', '/LPTS [ 0 0 0 1 1 1 1 0 ]');
+    final info = readGeoPdf(latin1.encode(text));
+    final vp = info.primary!;
+    final want = expected['geo_gdal.pdf'] as List;
+    for (var k = 0; k < 4; k++) {
+      close(vp.corners[k], want[k] as List);
+    }
+    expect(info.notes.any((n) => n.contains('upside down')), isTrue);
+  });
+
+  test('stored mirrored corners are repaired; correct ones are kept', () {
+    final ok = [[110.0, -7.0], [111.0, -7.0], [111.0, -8.0], [110.0, -8.0]];
+    expect(northUpCorners(ok), ok);
+    final mirrored = [ok[3], ok[2], ok[1], ok[0]];
+    expect(northUpCorners(mirrored), ok);
   });
 
   test('plain PDF is not georeferenced', () {
