@@ -175,7 +175,7 @@ PrintSheet composeSheet({
   }
 
   for (final g in govLayers) {
-    if (!on.contains(g.def.id) || intel.resultOf(g.def.id).tiles == null) continue;
+    if (!on.contains(g.def.id) || !intel.resultOf(g.def.id).drawn) continue;
     legend.add(LegendEntry(
       tr(g.def.name),
       symbol: LegendSymbol.classes,

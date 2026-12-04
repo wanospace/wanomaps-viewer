@@ -129,6 +129,9 @@ class LayerResult {
 
   int get count => features.length;
 
+  /// Something is on the map. A failed server keeps its tile URL for the next try, but drew nothing.
+  bool get drawn => status != FetchStatus.error && (tiles != null || image != null || features.isNotEmpty);
+
   static const idle = LayerResult(status: FetchStatus.idle);
 }
 

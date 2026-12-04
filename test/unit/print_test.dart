@@ -3,6 +3,10 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:test/test.dart';
+import 'package:wanomaps_viewer/intel/connectors/gov_maps.dart';
+import 'package:wanomaps_viewer/intel/dataset.dart';
+import 'package:wanomaps_viewer/intel/intel_controller.dart';
+import 'package:wanomaps_viewer/print/print_content.dart';
 import 'package:wanomaps_viewer/print/print_geometry.dart';
 import 'package:wanomaps_viewer/print/print_pdf.dart';
 import 'package:wanomaps_viewer/print/print_style.dart';
@@ -118,6 +122,25 @@ void main() {
       final out = Platform.environment['WANOMAPS_PRINT_OUT'];
       if (out != null) File('$out/print_${landscape ? 'landscape' : 'portrait'}.pdf').writeAsBytesSync(bytes);
     }
+  });
+
+  test('a government server that sent nothing is left out of the legend', () {
+    final g = govLayers.first;
+    PrintSheet sheet(FetchStatus status) => composeSheet(
+          layout: printLayout(Paper.a4, landscape: true),
+          extent: PrintExtent.around(lon: 117.15, lat: -0.5, widthM: 20000, heightM: 14000),
+          mapImage: Uint8List(0),
+          title: 'Map',
+          basemapName: null,
+          projectName: null,
+          annotations: const [],
+          tracks: 0,
+          intel: IntelState(active: {g.def.id}, results: {g.def.id: LayerResult(status: status, tiles: 'https://x/{z}/{x}/{y}')}),
+          attribution: 'WanoMaps',
+          now: DateTime(2026, 12, 4),
+        );
+    expect(sheet(FetchStatus.ok).legend.map((e) => e.title), contains(g.def.name));
+    expect(sheet(FetchStatus.error).legend, isEmpty, reason: 'the map shows "no data"; paper must agree');
   });
 
   group('print style', () {

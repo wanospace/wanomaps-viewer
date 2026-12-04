@@ -1505,9 +1505,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     final s = ref.read(intelProvider);
     bool shown(String id) {
       if (!s.active.contains(id)) return false;
-      if (!drawnOnly) return true;
-      final r = s.resultOf(id);
-      return r.tiles != null || r.image != null || r.features.isNotEmpty;
+      return !drawnOnly || s.resultOf(id).drawn;
     }
 
     final parts = <String>[
