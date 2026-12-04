@@ -13,6 +13,24 @@ import 'package:wanomaps_viewer/wmp/wmp_issue.dart';
 final fixtures = p.join('test', 'fixtures');
 final expected = jsonDecode(File(p.join(fixtures, 'expected.json')).readAsStringSync()) as Map<String, dynamic>;
 
+/// The vectors fixture, re-zipped into [dir] with its manifest changed by [edit].
+File rezipFixture(String dir, void Function(Map<String, dynamic> manifest) edit) {
+  final src = ZipDecoder().decodeBytes(File(p.join(fixtures, 'vectors.wmp')).readAsBytesSync());
+  final out = Archive();
+  for (final f in src) {
+    if (!f.isFile) continue;
+    var bytes = f.content as List<int>;
+    if (f.name == 'manifest.json') {
+      final m = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      edit(m);
+      bytes = utf8.encode(jsonEncode(m));
+    }
+    // the WMP spec wants `mimetype` first and stored
+    out.addFile(f.name == 'mimetype' ? ArchiveFile.noCompress(f.name, bytes.length, bytes) : ArchiveFile.bytes(f.name, bytes));
+  }
+  return File(p.join(dir, 'edited_${DateTime.now().microsecondsSinceEpoch}.wmp'))..writeAsBytesSync(ZipEncoder().encode(out));
+}
+
 void main() {
   late Directory library;
   setUp(() => library = Directory.systemTemp.createTempSync('wmp_lib_'));
@@ -36,20 +54,7 @@ void main() {
   });
 
   test('a package whose uid is a path ("../userdata") is refused and deletes nothing', () async {
-    // the fixture, re-zipped with a hostile project uid
-    final src = ZipDecoder().decodeBytes(File(p.join(fixtures, 'vectors.wmp')).readAsBytesSync());
-    final out = Archive();
-    for (final f in src) {
-      if (!f.isFile) continue;
-      var bytes = f.content as List<int>;
-      if (f.name == 'manifest.json') {
-        final m = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-        (m['project'] as Map)['uid'] = '../userdata';
-        bytes = utf8.encode(jsonEncode(m));
-      }
-      out.addFile(f.name == 'mimetype' ? ArchiveFile.noCompress(f.name, bytes.length, bytes) : ArchiveFile.bytes(f.name, bytes));
-    }
-    final evil = File(p.join(library.path, 'evil.wmp'))..writeAsBytesSync(ZipEncoder().encode(out));
+    final evil = rezipFixture(library.path, (m) => (m['project'] as Map)['uid'] = '../userdata');
     final projects = Directory(p.join(library.path, 'projects'))..createSync();
     final marker = File(p.join(library.path, 'userdata', 'annotations.json'))
       ..createSync(recursive: true)
@@ -60,6 +65,20 @@ void main() {
     expect(r.items.any((i) => i.message.contains('uid')), isTrue);
     expect(marker.existsSync(), isTrue, reason: 'user data next to the library must survive');
     expect(projects.listSync(), isEmpty);
+  });
+
+  test('a package with errors is reported and not installed, and keeps the good copy', () async {
+    final good = await importWmp(p.join(fixtures, 'vectors.wmp'), library.path);
+    expect(good.success, isTrue);
+    final bad = rezipFixture(p.dirname(library.path), (m) => ((m['assets'] as List).first as Map)['size'] = 1);
+    final r = await importWmp(bad.path, library.path);
+    bad.deleteSync();
+    expect(r.success, isFalse);
+    expect(r.projectDir, isNull);
+    expect(r.items.any((i) => i.message.contains('size differs')), isTrue);
+    // the earlier good import of the same project is still there, nothing half-written next to it
+    expect(Directory(library.path).listSync().map((e) => p.basename(e.path)), [p.basename(good.projectDir!)]);
+    expect(File(p.join(good.projectDir!, 'project.json')).existsSync(), isTrue);
   });
 
   test('vector fixture imports: layers, order, attributes, documents, styles', () async {

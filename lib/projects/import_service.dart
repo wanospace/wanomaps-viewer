@@ -191,6 +191,11 @@ Future<ImportResult> importWmp(String wmpPath, String libraryDir, {ImportProgres
       'thumbnail': m.thumbnailPath,
       'report': [for (final i in items) i.toJson()],
     };
+    // a package with errors is reported but never installed (nor does it replace a good copy)
+    if (items.any((i) => i.component == 'Package' && i.status == ImportStatus.error)) {
+      Directory(tmp).deleteSync(recursive: true);
+      return ImportResult(null, items);
+    }
     File(p.join(tmp, 'project.json')).writeAsStringSync(const JsonEncoder.withIndent(' ').convert(summary));
     if (Directory(dir).existsSync()) Directory(dir).deleteSync(recursive: true);
     Directory(tmp).renameSync(dir);
