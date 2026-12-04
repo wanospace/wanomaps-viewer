@@ -49,7 +49,7 @@ Not implemented, with reasons in the module documents: flood susceptibility, NDV
 | Moving map buttons into a menu hides a feature | Every removed button is in the More menu with the same tooltip text. Checked on the emulator. |
 | Theme changes alter widget sizes and break tests | Run the full test suite after U1. Keep touch targets at 44 px or more. |
 | Renaming "Library" | Only the visible label changes. The tab index stays the same. |
-| Area report blocks the UI | Geometry and statistics run in `compute`. DEM sampling is capped at 64 points. |
+| Area report blocks the UI | Geometry and statistics run in `compute`. DEM sampling is capped at 36 points. |
 | Wrong statistics | Unit tests with hand-computed cases. Distances use the same geodesy as P1. |
 
 ## 6. Testing strategy

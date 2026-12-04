@@ -35,7 +35,8 @@ So the flow from the brief is complete:
 
 ## Method details
 
-- **Distances:** point to the nearest polygon edge, in a local equirectangular plane around the point. The error is under 1 % at the 5 km used. A point inside the polygon has distance 0.
+- **Distances:** point to the nearest polygon edge, in a local plane around the point scaled by the WGS 84 radii at its latitude. Against QGIS on the owner's block: 465.6 m, equal to QGIS. A point inside the polygon has distance 0.
+- **Real-data check:** the counts inside / within 1 km / within 5 km equal QGIS (0 / 2 / 11 for block A33). The 474 detections inside the largest permit also equal QGIS. See `testing_report.md`.
   - shortcut: above 50 million point × edge pairs, only "inside" is counted, and the 1 km and 5 km boxes show "too large to measure". This affects only permits with hundreds of thousands of vertices.
 - **The 5 km search box:** points outside the polygon's bounding box padded by 5 km are skipped before any distance is computed.
 - **Rainfall and terrain:** see `rainfall_weather_intelligence.md` and `terrain_intelligence.md`.
@@ -59,11 +60,11 @@ So the flow from the brief is complete:
 
 ## Tests
 
-`test/unit/analysis_test.dart`, 11 tests:
+`test/unit/analysis_test.dart`, 12 tests:
 - daily counts, including empty days and a window over midnight
 - confidence split
 - cumulative 1 km / 5 km counts
-- nearest distance (556.6 m for 0.005° at the equator)
+- nearest distance east–west (556.6 m for 0.005° of longitude at the equator) and north–south (552.9 m for 0.005° of latitude), on the WGS 84 ellipsoid
 - grid mean and % of normal
 - polygon smaller than a cell
 - slope of a plane

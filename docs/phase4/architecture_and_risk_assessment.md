@@ -16,8 +16,8 @@
 
 ## Performance
 
-- **Area report:** point-in-polygon for up to a few thousand FIRMS points, plus a CHIRPS cell scan limited to the polygon's bounding box. Both are under 50 ms on the PC for a plantation block. Large polygons (for example the 597k-vertex permit) run through `compute`.
-- **DEM:** at most 64 samples on a grid inside the polygon. The tiles are cached as files, so a second report works offline.
+- **Area report:** point-in-polygon for up to a few thousand FIRMS points, plus a CHIRPS cell scan limited to the polygon's bounding box. Measured on the PC: 11 ms for a plantation block. For the 597,021-vertex permit it was 1.6 s, after packing the rings into typed arrays (7.4 s before). Both run through `compute`.
+- **DEM:** at most 36 samples on a grid inside the polygon, three heights each (for the slope). The tiles are cached as files, so a second report works offline.
 - **Map controls:** fewer widgets on screen than before.
 
 ## Risks
