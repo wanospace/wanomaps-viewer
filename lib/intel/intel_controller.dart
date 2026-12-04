@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'catalog.dart';
 import 'connectors/chirps.dart';
+import 'connectors/gov_maps.dart';
 import 'connectors/firms.dart';
 import 'connectors/landcover.dart';
 import 'connectors/rain.dart';
@@ -109,6 +110,9 @@ class IntelController extends Notifier<IntelState> {
     _connectors['rain'] = RainConnector(_cache!);
     _connectors['landcover'] = LandCoverConnector();
     _connectors['chirps'] = ChirpsConnector(_cache!);
+    for (final g in govLayers) {
+      _connectors[g.id] = GovConnector(g);
+    }
     _prefs = File(p.join(support.path, 'intel.json'));
     if (_prefs!.existsSync()) {
       try {

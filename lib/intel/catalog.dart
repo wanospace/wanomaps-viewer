@@ -4,6 +4,7 @@ library;
 
 import 'connectors/chirps.dart';
 import 'connectors/firms.dart';
+import 'connectors/gov_maps.dart';
 import 'connectors/landcover.dart';
 import 'connectors/rain.dart';
 import 'connectors/weather.dart';
@@ -83,14 +84,19 @@ const basemapDatasets = [
 ];
 
 /// Datasets fetched by a connector and drawn as overlays (points or raster tiles).
-const overlayDatasets = [firmsDataset, rainDataset, chirpsDataset, landCoverDataset];
+final overlayDatasets = [firmsDataset, rainDataset, chirpsDataset, landCoverDataset, for (final g in govLayers) g.def];
 
 /// Raster overlays, bottom → top, with the zoom up to which the provider has tiles and the credit.
-const rasterOverlays = <(String id, int maxZoom, String attribution)>[
+final rasterOverlays = <(String id, int maxZoom, String attribution)>[
   ('landcover', kLandCoverMaxZoom, 'Land cover: Impact Observatory, Microsoft, Esri (CC BY 4.0)'),
   ('chirps', 0, 'Monthly rainfall: CHIRPS v3, Climate Hazards Center UCSB'), // one picture, not tiles
+  // government thematic maps above the full-cover rasters, boundaries on top
+  for (final g in govLayers) (g.id, 18, g.attribution),
   ('rain', kImergMaxZoom, 'Rain: NASA GPM IMERG / GIBS'),
 ];
+
+/// Lowest zoom at which a raster overlay is requested (some services draw nothing below it).
+int rasterMinZoom(String id) => govLayer(id)?.minZoom ?? 0;
 
 /// Not map layers: values for one place, opened from the catalogue.
 const pointDatasets = [weatherDataset];

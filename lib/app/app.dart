@@ -5,12 +5,13 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import '../map/map_screen.dart';
 import '../projects/projects_screen.dart';
+import 'brand.dart';
 import 'i18n.dart';
 import 'settings.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 
-final currentTabProvider = StateProvider<int>((ref) => 1); // start on Projects until a map is opened
+final currentTabProvider = StateProvider<int>((ref) => 0); // the app opens on the map
 
 class WanoMapsApp extends ConsumerWidget {
   const WanoMapsApp({super.key});
@@ -30,7 +31,7 @@ class WanoMapsApp extends ConsumerWidget {
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: ref.watch(settingsProvider.select((s) => s.themeMode)),
-        home: const _Shell(),
+        home: const SplashOverlay(child: _Shell()),
       );
   }
 }

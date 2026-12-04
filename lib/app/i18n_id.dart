@@ -1,7 +1,10 @@
 /// Indonesian app text, keyed by the English text (see i18n.dart).
 library;
 
+import 'i18n_id_data.dart';
+
 const kIndonesian = <String, String>{
+  ...kIndonesianData,
   'Maps': 'Peta',
   'Library': 'Pustaka',
   'Settings': 'Pengaturan',
@@ -373,7 +376,7 @@ const kIndonesian = <String, String>{
   ' · offline copy': ' · salinan offline',
   'Map of the year {year}': 'Peta tahun {year}',
   'Shown': 'Ditampilkan',
-  'More datasets (flood, drought, peatland) are added stage by stage, each only after it works with real provider data. Your own project layers are under the Layers button.': 'Dataset lain (banjir, kekeringan, gambut) ditambahkan bertahap, masing-masing hanya setelah berjalan dengan data asli dari penyedia. Layer proyek kamu ada di tombol Layer.',
+  'More datasets (drought, peatland) are added stage by stage, each only after it works with real provider data. Your own project layers are under the Layers button.': 'Dataset lain (kekeringan, gambut) ditambahkan bertahap, masing-masing hanya setelah berjalan dengan data asli dari penyedia. Layer proyek kamu ada di tombol Layer.',
   'Forecast': 'Prakiraan',
   'Year': 'Tahun',
   'mm per hour · about 1 = light rain, 5–10 = heavy, 20+ = very heavy': 'mm per jam · sekitar 1 = hujan ringan, 5–10 = lebat, 20+ = sangat lebat',

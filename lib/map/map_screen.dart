@@ -36,6 +36,7 @@ import '../intel/fire_style.dart';
 import '../intel/intel_controller.dart';
 import '../intel/intel_sheets.dart';
 import '../intel/point_data_sheet.dart';
+import '../intel/connectors/gov_maps.dart';
 import '../intel/connectors/landcover.dart' show landCoverYear;
 import '../online/online.dart';
 import '../overlays/overlay_store.dart';
@@ -546,7 +547,8 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                 await c.addImageLayerBelow(layer, source, below);
                 await c.setLayerProperties(layer, RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0, rasterResampling: 'nearest'));
               } else {
-                await c.addSource(source, RasterSourceProperties(tiles: [want], tileSize: 256, maxzoom: maxZoom.toDouble(), attribution: attribution));
+                await c.addSource(source, RasterSourceProperties(
+                    tiles: [want], tileSize: 256, minzoom: rasterMinZoom(id).toDouble(), maxzoom: maxZoom.toDouble(), attribution: attribution));
                 await c.addRasterLayer(source, layer, RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0),
                     belowLayerId: below);
               }
@@ -1054,6 +1056,18 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                 if (intel.active.contains('rain')) _rainPill(intel),
                 if (intel.active.contains('chirps')) _chirpsPill(intel),
                 if (intel.active.contains('landcover')) _landCoverPill(intel),
+                for (final g in govLayers)
+                  if (intel.active.contains(g.def.id))
+                    StatusPill(
+                      icon: switch (g.def.category) {
+                        DataCategory.geology => Icons.water_outlined,
+                        DataCategory.flood => Icons.flood_outlined,
+                        _ => Icons.assignment_outlined,
+                      },
+                      color: Color(g.legend.first.$2 | 0xFF000000),
+                      label: tr(g.theme),
+                      onTap: () => showDatasetDetails(context, g.def),
+                    ),
                 ValueListenableBuilder<bool?>(
                   valueListenable: online,
                   builder: (_, v, _) => v == false

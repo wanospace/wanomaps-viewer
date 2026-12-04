@@ -11,6 +11,8 @@ enum DataCategory {
   fire('Fire & Haze'),
   rainfall('Rainfall & Climate'),
   flood('Flood & Water'),
+  geology('Geology & Groundwater'),
+  permits('Permits & Forest Policy'),
   vegetation('Land Cover & Vegetation'),
   imagery('Satellite Imagery'),
   drought('Drought & Soil Moisture'),

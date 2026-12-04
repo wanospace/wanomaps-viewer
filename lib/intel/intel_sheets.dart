@@ -10,6 +10,7 @@ import '../app/theme.dart';
 import '../geo/geodesy.dart';
 import 'catalog.dart';
 import 'connectors/chirps.dart';
+import 'connectors/gov_maps.dart';
 import 'connectors/landcover.dart';
 import 'connectors/rain.dart';
 import 'connectors/weather.dart' show zoneName;
@@ -82,7 +83,7 @@ Color kindColor(BuildContext context, DataKind k) {
 
 /// One line describing a layer's current state. "Empty" and "no data" read differently on purpose.
 String resultLine(LayerResult r, DatasetDef d, IntelState s) {
-  if (d.type == DataType.raster) {
+  if (d.type == DataType.raster || govLayer(d.id) != null) {
     return switch (r.status) {
       FetchStatus.idle => tr('Not loaded'),
       FetchStatus.loading => tr('Loading…'),
@@ -100,13 +101,15 @@ String resultLine(LayerResult r, DatasetDef d, IntelState s) {
       _ => tr('Shown'),
     };
   }
-  final when = r.fetchedAt == null ? '' : ' · data from ${hhmm(r.fetchedAt!)} (${ago(r.fetchedAt!)})';
+  final when = r.fetchedAt == null ? '' : trf(' · data from {time} ({ago})', {'time': hhmm(r.fetchedAt!), 'ago': ago(r.fetchedAt!)});
+  final window = tr(s.window.label);
   return switch (r.status) {
-    FetchStatus.idle => 'Not loaded',
-    FetchStatus.loading => r.features.isEmpty ? 'Loading…' : 'Updating… ${r.count} shown',
-    FetchStatus.ok => '${r.count} detections · ${s.window.label}$when${r.message.isEmpty ? '' : ' · ${r.message}'}',
-    FetchStatus.empty => 'No detections in ${s.area.name} · ${s.window.label}$when',
-    FetchStatus.error => 'No data — ${r.message}',
+    FetchStatus.idle => tr('Not loaded'),
+    FetchStatus.loading => r.features.isEmpty ? tr('Loading…') : trf('Updating… {n} shown', {'n': r.count}),
+    FetchStatus.ok => trf('{n} detections · {window}{when}{note}',
+        {'n': r.count, 'window': window, 'when': when, 'note': r.message.isEmpty ? '' : ' · ${tr(r.message)}'}),
+    FetchStatus.empty => trf('No detections in {area} · {window}{when}', {'area': s.area.name, 'window': window, 'when': when}),
+    FetchStatus.error => trf('No data — {reason}', {'reason': tr(r.message)}),
   };
 }
 
@@ -313,6 +316,7 @@ class _Catalog extends ConsumerStatefulWidget {
 class _CatalogState extends ConsumerState<_Catalog> {
   final _q = TextEditingController();
   _Filter _filter = _Filter.all;
+  final _open = <DataCategory, bool>{}; // categories the user opened or closed by hand
 
   @override
   void dispose() {
@@ -337,7 +341,7 @@ class _CatalogState extends ConsumerState<_Catalog> {
       if (_filter == _Filter.active && !_isActive(d, s, basemap)) return false;
       if (_filter == _Filter.favorites && !s.favorites.contains(d.id)) return false;
       if (q.isEmpty) return true;
-      return '${d.name} ${d.provider} ${d.category.label} ${d.description}'.toLowerCase().contains(q);
+      return '${d.name} ${tr(d.name)} ${d.provider} ${tr(d.category.label)} ${tr(d.description)}'.toLowerCase().contains(q);
     }).toList();
     final byCat = <DataCategory, List<DatasetDef>>{};
     for (final d in list) {
@@ -354,7 +358,7 @@ class _CatalogState extends ConsumerState<_Catalog> {
           child: SegmentedButton<TimeWindow>(
             showSelectedIcon: false,
             style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            segments: [for (final w in TimeWindow.values) ButtonSegment(value: w, label: Text(w.label))],
+            segments: [for (final w in TimeWindow.values) ButtonSegment(value: w, label: Text(tr(w.label)))],
             selected: {s.window},
             onSelectionChanged: (v) => ctl.setWindow(v.first),
           ),
@@ -378,24 +382,50 @@ class _CatalogState extends ConsumerState<_Catalog> {
       Wrap(spacing: 6, children: [
         for (final f in _Filter.values)
           ChoiceChip(
-            label: Text(switch (f) { _Filter.all => 'All', _Filter.active => 'On map', _Filter.favorites => 'Favourites' }),
+            label: Text(tr(switch (f) { _Filter.all => 'All', _Filter.active => 'On map', _Filter.favorites => 'Favourites' })),
             selected: _filter == f,
             onSelected: (_) => setState(() => _filter = f),
           ),
       ]),
       if (list.isEmpty)
         Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Text(tr('No dataset matches.')))),
-      for (final e in byCat.entries) ...[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 16, 0, 6),
-          child: Text(e.key.label.toUpperCase(),
-              style: t.labelSmall?.copyWith(color: scheme.primary, letterSpacing: 1.1, fontWeight: FontWeight.w700)),
-        ),
-        for (final d in e.value)
-          _DatasetRow(def: d, active: _isActive(d, s, basemap), onBasemap: widget.onBasemap, centre: widget.centre),
-      ],
+      for (final e in byCat.entries) ...() {
+        final on = e.value.where((d) => _isActive(d, s, basemap)).length;
+        // Open by default when something in it is on the map, or while searching / filtering.
+        final byDefault = on > 0 || q.isNotEmpty || _filter != _Filter.all;
+        final open = _open[e.key] ?? byDefault;
+        return [
+          InkWell(
+            borderRadius: BorderRadius.circular(Tok.rSmall),
+            onTap: () => setState(() => _open[e.key] = !open),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(2, 14, 0, 6),
+              child: Row(children: [
+                Expanded(
+                  child: Text(tr(e.key.label).toUpperCase(),
+                      style: t.labelSmall?.copyWith(color: scheme.primary, letterSpacing: 1.1, fontWeight: FontWeight.w700)),
+                ),
+                if (on > 0) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(8)),
+                    child: Text(trf('{n} on', {'n': on}), style: TextStyle(fontSize: 10.5, color: scheme.onPrimary, fontWeight: FontWeight.w600)),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text('${e.value.length}', style: t.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: scheme.onSurfaceVariant),
+              ]),
+            ),
+          ),
+          if (open)
+            for (final d in e.value)
+              _DatasetRow(def: d, active: _isActive(d, s, basemap), onBasemap: widget.onBasemap, centre: widget.centre),
+          Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        ];
+      }(),
       const SizedBox(height: 16),
-      Text(tr('More datasets (flood, drought, peatland) are added stage by stage, each only after it works with '
+      Text(tr('More datasets (drought, peatland) are added stage by stage, each only after it works with '
           'real provider data. Your own project layers are under the Layers button.'),
           style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
     ]);
@@ -426,12 +456,12 @@ class _DatasetRow extends ConsumerWidget {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(def.name, style: Theme.of(context).textTheme.titleSmall),
+                Text(tr(def.name), style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 4),
                 Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  KindTag(def.kind.label, color: kindColor(context, def.kind)),
-                  KindTag(def.online ? 'Online' : 'Offline'),
-                  if (b != null) const KindTag('Basemap'),
+                  KindTag(tr(def.kind.label), color: kindColor(context, def.kind)),
+                  KindTag(tr(def.online ? 'Online' : 'Offline')),
+                  if (b != null) KindTag(tr('Basemap')),
                   if (accountsAvailable && (isMemberFeature(def.id) || (b != null && isMemberFeature(b.basemapId))))
                     KindTag(tr('Member')),
                   Text(def.provider.split('(').first.trim(), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
@@ -444,7 +474,7 @@ class _DatasetRow extends ConsumerWidget {
               ]),
             ),
             IconButton(
-              tooltip: fav ? 'Remove from favourites' : 'Add to favourites',
+              tooltip: tr(fav ? 'Remove from favourites' : 'Add to favourites'),
               visualDensity: VisualDensity.compact,
               icon: Icon(fav ? Icons.star : Icons.star_border, color: fav ? const Color(0xFFF59F00) : null, size: 20),
               onPressed: () => ctl.toggleFavorite(def.id),
@@ -521,17 +551,17 @@ class _Details extends ConsumerWidget {
           ]),
         );
     return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-      Text(def.name, style: t.titleLarge),
+      Text(tr(def.name), style: t.titleLarge),
       const SizedBox(height: 6),
-      Wrap(spacing: 6, children: [
-        KindTag(def.kind.label, color: kindColor(context, def.kind)),
-        KindTag(def.category.label),
-        KindTag(def.online ? 'Needs internet to refresh' : 'Offline'),
+      Wrap(spacing: 6, runSpacing: 4, children: [
+        KindTag(tr(def.kind.label), color: kindColor(context, def.kind)),
+        KindTag(tr(def.category.label)),
+        KindTag(tr(def.online ? 'Needs internet to refresh' : 'Offline')),
       ]),
       const SizedBox(height: 4),
-      Text(def.kind.meaning, style: t.bodySmall?.copyWith(color: kindColor(context, def.kind))),
+      Text(tr(def.kind.meaning), style: t.bodySmall?.copyWith(color: kindColor(context, def.kind))),
       const SizedBox(height: 10),
-      Text(def.description),
+      Text(tr(def.description)),
       if (overlay && s.active.contains(def.id)) ...[
         const SizedBox(height: 14),
         Card(
@@ -567,6 +597,7 @@ class _Details extends ConsumerWidget {
                 const SizedBox(height: 8),
                 const LandCoverLegend(),
               ],
+              if (govLayer(def.id) case final g?) ...[const SizedBox(height: 10), GovLegend(g)],
               const SizedBox(height: 6),
               Row(children: [
                 Text(tr('Opacity'), style: TextStyle(fontSize: 12.5)),
@@ -580,34 +611,34 @@ class _Details extends ConsumerWidget {
                   ),
                 ),
               ]),
-              for (final n in r.notes) Text('· $n', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+              for (final n in r.notes) Text('· ${tr(n)}', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
               if (r.bytes > 0)
-                Text('· ${(r.bytes / 1024).round()} KB ${r.fromCache ? 'from the phone cache' : 'downloaded'}',
+                Text('· ${(r.bytes / 1024).round()} KB ${tr(r.fromCache ? 'from the phone cache' : 'downloaded')}',
                     style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
             ]),
           ),
         ),
       ],
       const SizedBox(height: 12),
-      row('Provider', def.provider),
-      row('Licence', def.license),
-      row('Data type', switch (def.type) {
+      row(tr('Provider'), tr(def.provider)),
+      row(tr('Licence'), tr(def.license)),
+      row(tr('Data type'), tr(switch (def.type) {
         DataType.points => 'Points (vector)',
         DataType.lines => 'Lines (vector)',
         DataType.polygons => 'Polygons (vector)',
         DataType.raster => 'Raster',
         DataType.tiles => 'Map tiles',
-      }),
-      row('Coverage', def.coverage),
-      row('Resolution', def.resolution),
-      row('Period', def.period),
-      row('Updates', def.updateFrequency),
-      if (r.fetchedAt != null) row('Last download', '${hhmm(r.fetchedAt!)} (${ago(r.fetchedAt!)})'),
+      })),
+      row(tr('Coverage'), tr(def.coverage)),
+      row(tr('Resolution'), tr(def.resolution)),
+      row(tr('Period'), tr(def.period)),
+      row(tr('Updates'), tr(def.updateFrequency)),
+      if (r.fetchedAt != null) row(tr('Last download'), '${hhmm(r.fetchedAt!)} (${ago(r.fetchedAt!)})'),
       const SizedBox(height: 10),
       Text(tr('Limitations'), style: t.titleSmall),
       const SizedBox(height: 4),
       for (final l in def.limitations)
-        Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('· $l', style: const TextStyle(fontSize: 13))),
+        Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('· ${tr(l)}', style: const TextStyle(fontSize: 13))),
       if (def.sourceUrl.isNotEmpty)
         Align(
           alignment: Alignment.centerLeft,
@@ -690,4 +721,39 @@ Future<void> showFireDetection(BuildContext context, Map<String, Object?> props,
       );
     },
   );
+}
+
+/// Legend of a government thematic map, from the classes the app draws or the provider's own colours.
+class GovLegend extends StatelessWidget {
+  const GovLegend(this.layer, {super.key});
+  final GovLayer layer;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final (label, color) in layer.legend)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(children: [
+            Container(
+              width: 18,
+              height: 12,
+              decoration: BoxDecoration(
+                color: layer.outline ? null : Color(color),
+                border: Border.all(color: layer.outline ? Color(color) : scheme.outlineVariant, width: layer.outline ? 2 : 0.5),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(tr(label), style: const TextStyle(fontSize: 12.5))),
+          ]),
+        ),
+      const SizedBox(height: 4),
+      Text(tr(layer.attribution), style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+      if (layer.minZoom > 0)
+        Text(tr('Zoom in to see this layer; the provider draws it only at closer zoom.'),
+            style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+    ]);
+  }
 }

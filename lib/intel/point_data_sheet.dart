@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/i18n.dart';
 import '../app/theme.dart';
+import 'connectors/gov_maps.dart';
 import 'connectors/landcover.dart';
 import 'dataset.dart';
 import 'intel_controller.dart';
@@ -19,6 +20,8 @@ List<String> readableLayersOn(IntelState s) => [
       if (s.active.contains('chirps') && s.resultOf('chirps').grid != null && s.resultOf('chirps').validTime != null) 'chirps',
       if (s.active.contains('landcover') && s.resultOf('landcover').tiles != null) 'landcover',
       if (s.active.contains('rain') && s.resultOf('rain').tiles != null) 'rain',
+      for (final g in govLayers)
+        if (s.active.contains(g.id) && s.resultOf(g.id).tiles != null) g.id,
     ];
 
 /// Bottom sheet with only the point readings (nothing drawn was tapped).
@@ -64,6 +67,7 @@ class PointDataCard extends ConsumerWidget {
               explain: (r) => r.noData ? null : kLandCoverMeaning[r.label],
               footer: tr('10 m pixel, Sentinel-2 (Impact Observatory, Microsoft, Esri).'),
             ),
+          _ when govLayer(id) != null => _GovRow(key: ValueKey('$id$lonLat'), layer: govLayer(id)!, lonLat: lonLat, zoom: zoom),
           _ => _AsyncRow(
               key: ValueKey('rain${s.resultOf('rain').tiles}$lonLat'),
               icon: Icons.water_drop_outlined,
@@ -103,7 +107,7 @@ class _Row extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              KindTag(tag, color: tag == tr('Model') ? data.model : data.observation),
+              KindTag(tag, color: tag == tr('Model') ? data.model : (tag == tr('Reference') ? data.historical : data.observation)),
             ]),
             const SizedBox(height: 2),
             child,
@@ -208,6 +212,69 @@ class _AsyncRowState extends State<_AsyncRow> {
             ]);
           }
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [value, Text(widget.footer, style: muted)]);
+        },
+      ),
+    );
+  }
+}
+
+/// A government thematic map: the official record(s) under the point, as the service returns them.
+class _GovRow extends StatefulWidget {
+  const _GovRow({super.key, required this.layer, required this.lonLat, required this.zoom});
+  final GovLayer layer;
+  final List<double> lonLat;
+  final double zoom;
+
+  @override
+  State<_GovRow> createState() => _GovRowState();
+}
+
+class _GovRowState extends State<_GovRow> {
+  late final _f = govIdentify(widget.layer, widget.lonLat[0], widget.lonLat[1], widget.zoom);
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.layer;
+    final scheme = Theme.of(context).colorScheme;
+    final muted = TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant);
+    return _Row(
+      icon: switch (l.def.category) {
+        DataCategory.geology => Icons.water_outlined,
+        DataCategory.flood => Icons.flood_outlined,
+        _ => Icons.assignment_outlined,
+      },
+      title: tr(l.def.name),
+      tag: l.def.kind == DataKind.model ? tr('Model') : tr('Reference'),
+      child: FutureBuilder<List<List<(String, String)>>>(
+        future: _f,
+        builder: (_, snap) {
+          final Widget value;
+          if (snap.connectionState != ConnectionState.done) {
+            value = Row(children: [
+              const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+              const SizedBox(width: 8),
+              Text(tr('Reading…')),
+            ]);
+          } else if (snap.hasError) {
+            value = Text(tr('Could not read the value here (no connection?).'), style: TextStyle(color: scheme.error));
+          } else if (snap.data!.isEmpty) {
+            value = Text(tr('Nothing of this layer here (or not mapped here).'), style: TextStyle(color: scheme.onSurfaceVariant));
+          } else {
+            value = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final (i, rows) in snap.data!.indexed) ...[
+                if (i > 0) const Divider(height: 10),
+                for (final (k, v) in rows)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 1.5),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SizedBox(width: 118, child: Text(tr(k), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant))),
+                      Expanded(child: SelectableText(v, style: const TextStyle(fontSize: 13))),
+                    ]),
+                  ),
+              ],
+            ]);
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [value, Text(tr(l.attribution), style: muted)]);
         },
       ),
     );
