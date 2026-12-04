@@ -86,6 +86,11 @@ final _qPole = _q(1);
 /// Sine of the authalic latitude for a geodetic latitude in degrees.
 double _sinAuthalic(double lat) => _q(math.sin(_rad(lat))) / _qPole;
 
+/// `[x, y]` in metres on the cylindrical equal-area projection of the authalic sphere: planar
+/// areas there are ellipsoidal areas. [ringArea] is the shoelace formula in this projection.
+List<double> equalAreaXY(List<double> lonLat) =>
+    [kAuthalicRadius * _rad(lonLat[0]), kAuthalicRadius * _sinAuthalic(lonLat[1])];
+
 /// Area of a ring in m² (absolute value; ring closed automatically).
 double ringArea(List<List<double>> ring) {
   final pts = [...ring];

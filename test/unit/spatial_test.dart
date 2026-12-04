@@ -81,4 +81,38 @@ void main() {
       expect(geometryProblems('Polygon', [[[0.0, 0.0], [1.0, 0.0], [1.0, 0.0], [1.0, 1.0]]]), isEmpty);
     });
   });
+
+  group('overlap area', () {
+    final a = ringArea(outer);
+    test('half, inside, apart, side by side, identical', () {
+      expect(overlapArea('Polygon', [outer], 'Polygon', [square(117.005, -0.5, 0.01)]), closeTo(a / 2, a * 1e-4));
+      expect(overlapArea('Polygon', [hole], 'Polygon', [outer]), closeTo(ringArea(hole), 1e-3));
+      expect(overlapArea('Polygon', [outer], 'Polygon', [hole]), closeTo(ringArea(hole), 1e-3), reason: 'symmetric');
+      expect(overlapArea('Polygon', [outer], 'Polygon', [square(117.1, -0.5, 0.01)]), 0);
+      expect(overlapArea('Polygon', [outer], 'Polygon', [square(117.01, -0.5, 0.01)]), closeTo(0, 1e-3), reason: 'shared edge only');
+      expect(overlapArea('Polygon', [outer], 'Polygon', [outer]), closeTo(a, 1e-3), reason: 'every edge shared');
+      expect(overlapArea('Polygon', [outer], 'Polygon', [outer.reversed.toList()]), closeTo(a, 1e-3), reason: 'orientation does not matter');
+    });
+
+    test('holes and multipolygons', () {
+      expect(overlapArea('Polygon', [outer, hole], 'Polygon', [outer]), closeTo(a - ringArea(hole), 1e-3));
+      final half = square(117.005, -0.5, 0.01);
+      expect(overlapArea('MultiPolygon', [[outer], [square(117.1, -0.5, 0.01)]], 'Polygon', [half]), closeTo(a / 2, a * 1e-4));
+      expect(overlapArea('Point', [117.0, -0.5], 'Polygon', [outer]), isNull);
+    });
+
+    test('a boundary digitised twice, about 1 mm apart', () {
+      // B follows A's west edge with small wiggles, as when a block is traced from a permit polygon
+      final b = [[117.0 + 1e-8, -0.5 - 0.001], [117.02, -0.501], [117.02, -0.48], [117.0 - 1e-8, -0.48], [117.0 + 1e-8, -0.495], [117.0 - 1e-8, -0.492]];
+      final got = overlapArea('Polygon', [outer], 'Polygon', [b])!;
+      expect(got, closeTo(a, 0.5), reason: 'the slivers are a few square centimetres, not a stray loop');
+    });
+
+    test('a triangle across a square', () {
+      // triangle with its tip in the square's centre and its base outside: a quarter of the square
+      final tri = [[117.005, -0.495], [117.02, -0.51], [117.02, -0.48]];
+      final got = overlapArea('Polygon', [outer], 'Polygon', [tri])!;
+      expect(got, closeTo(a / 4, a * 1e-3));
+    });
+  });
 }

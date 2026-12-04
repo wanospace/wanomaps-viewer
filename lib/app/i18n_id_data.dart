@@ -440,4 +440,6 @@ const kIndonesianData = <String, String>{
   'Geometry has errors: area may be wrong': 'Geometri bermasalah: luas mungkin salah',
   'Edges cross': 'Sisi saling berpotongan',
   'Ring with fewer than 3 points': 'Ring kurang dari 3 titik',
+  'Overlap with': 'Tumpang tindih dengan',
+  'of this': 'dari fitur ini',
 };

@@ -1,10 +1,11 @@
 import 'dart:io';
-import 'dart:isolate';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 
+import '../wmp/gpkg_geometry.dart' show GpkgGeometry;
 import '../wmp/gpkg_reader.dart';
 import '../wmp/wmp_manifest.dart';
 import '../app/i18n.dart';
@@ -41,9 +42,11 @@ Future<void> showFeatureSheet(
   }
   if (records.isEmpty) return;
   // checked off the UI thread: one real polygon of 600 000 vertices takes about a second
-  final problems = [
-    for (final (_, r) in records) await Isolate.run(() => geometryProblems(r.geometry.type, r.geometry.coordinates)),
-  ];
+  final (problems, overlaps) = await compute(_analyse, [for (final (_, r) in records) r.geometry]);
+  List<(String, double)> overlapsOf(int i) => [
+        for (var j = 0; j < records.length; j++)
+          if (overlaps[i][j] case final m2?) (_title(records[j].$1, records[j].$2), m2),
+      ];
   if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
@@ -53,7 +56,7 @@ Future<void> showFeatureSheet(
       initialChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (_, controller) => records.length == 1
-          ? _FeatureView(records.first.$1, records.first.$2, manifest, projectDir, controller, header, markers, problems.first)
+          ? _FeatureView(records.first.$1, records.first.$2, manifest, projectDir, controller, header, markers, problems.first, overlapsOf(0))
           : DefaultTabController(
               length: records.length,
               child: Column(children: [
@@ -61,7 +64,7 @@ Future<void> showFeatureSheet(
                 Expanded(
                   child: TabBarView(children: [
                     for (var i = 0; i < records.length; i++)
-                      _FeatureView(records[i].$1, records[i].$2, manifest, projectDir, null, header, markers, problems[i]),
+                      _FeatureView(records[i].$1, records[i].$2, manifest, projectDir, null, header, markers, problems[i], overlapsOf(i)),
                   ]),
                 ),
               ]),
@@ -70,7 +73,26 @@ Future<void> showFeatureSheet(
   );
 }
 
+/// Geometry problems of each feature, and the m² each polygon shares with each other one (polygons hit
+/// by the same tap overlap there). Top level, so `compute` sends only the geometries.
+(List<Set<String>>, List<List<double?>>) _analyse(List<GpkgGeometry> gs) => (
+      [for (final g in gs) geometryProblems(g.type, g.coordinates)],
+      [
+        for (var i = 0; i < gs.length; i++)
+          [
+            for (var j = 0; j < gs.length; j++)
+              i == j || gs[i].srsId != 4326 || gs[j].srsId != 4326
+                  ? null
+                  : overlapArea(gs[i].type, gs[i].coordinates, gs[j].type, gs[j].coordinates),
+          ],
+      ],
+    );
+
 String _fmt(Object? v) => v == null || (v is String && v.trim().isEmpty) ? '—' : '$v';
+
+/// Share of [whole] as "12.3 % of this".
+String _percent(double part, double whole) =>
+    '${whole > 0 ? (100 * part / whole).toStringAsFixed(1) : '0'} % ${tr('of this')}';
 
 String _title(WmpLayer l, FeatureRecord r) {
   final f = l.fieldWithRole('title');
@@ -78,8 +100,9 @@ String _title(WmpLayer l, FeatureRecord r) {
 }
 
 class _FeatureView extends StatelessWidget {
-  const _FeatureView(this.layer, this.record, this.manifest, this.projectDir, this.controller, this.header, this.markers, this.problems);
+  const _FeatureView(this.layer, this.record, this.manifest, this.projectDir, this.controller, this.header, this.markers, this.problems, this.overlaps);
   final Set<String> problems;
+  final List<(String, double)> overlaps; // other tapped polygon's title, m² shared with this one
   final Widget? header;
   final List<Annotation> markers;
   final WmpLayer layer;
@@ -110,7 +133,8 @@ class _FeatureView extends StatelessWidget {
       if (measure != null) ...[
         const SizedBox(height: 8),
         SelectableText('${tr('Area')} ${formatArea(measure.area)}\n${tr('Perimeter')} ${formatDistance(measure.perimeter)}'
-            '\n${tr('Markers inside')} ${summarizeInside(inside)}',
+            '\n${tr('Markers inside')} ${summarizeInside(inside)}'
+            '${[for (final (name, m2) in overlaps) '\n${tr('Overlap with')} $name: ${formatArea(m2)} (${_percent(m2, measure.area)})'].join()}',
             style: t.bodyMedium),
       ],
       if (problems.isNotEmpty)
