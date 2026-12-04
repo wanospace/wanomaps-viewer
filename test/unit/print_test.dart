@@ -24,7 +24,7 @@ void main() {
       for (final paper in Paper.values) {
         for (final landscape in [true, false]) {
           final l = printLayout(paper, landscape: landscape);
-          for (final r in [l.title, l.subtitle, l.map, l.north, l.legend, l.info, l.scaleBar, l.note, l.credits]) {
+          for (final r in [l.map, l.panel, l.border]) {
             expect(r.x >= 0 && r.y >= 0 && r.right <= l.width + 1e-9 && r.bottom <= l.height + 1e-9, isTrue, reason: '$r on ${l.paperName}');
           }
         }
@@ -81,19 +81,29 @@ void main() {
         layout: l,
         extent: e,
         mapImage: Uint8List.fromList(img.encodePng(pic)),
-        title: 'Test map',
-        subtitle: 'Centre 0.50°S, 117.15°E – Scale',
+        title: 'Firespot Map',
+        subtitle: 'Issued 4 December 2026, 14:05 WITA',
         legendTitle: 'LEGEND',
         legend: const [
           LegendEntry('Basemap: OpenStreetMap'),
           LegendEntry('Markers (3)', symbol: LegendSymbol.point, color: 0xFFE53935),
           LegendEntry('Tracks (1)', symbol: LegendSymbol.line, color: 0xFFD81B60),
           LegendEntry('Land cover 2025', symbol: LegendSymbol.classes, classes: [('Water', 0xFF1A5BAB), ('Trees', 0xFF358221)], note: 'Esri / Impact Observatory'),
-          LegendEntry('Rainfall (mm)', symbol: LegendSymbol.classes, classes: [('0', 0xFF8C510A), ('50', 0xFFD8B365), ('100', 0xFFF6E8C3)]),
+          LegendEntry('Rainfall (mm)', symbol: LegendSymbol.classes, classes: [
+            ('0–50 mm', 0xFF8C510A), ('50–100 mm', 0xFFD8B365), ('100–150 mm', 0xFFF6E8C3), ('150–200 mm', 0xFFC7EAE5),
+            ('200–300 mm', 0xFF80CDC1), ('> 600 mm', 0xFF053061),
+          ], note: 'October 2026 · CHIRPS v3 estimate'),
         ],
         infoTitle: 'MAP INFORMATION',
-        info: const ['Coordinate system: WGS 84 / Pseudo-Mercator (EPSG:3857)', 'Issued: 4 December 2026'],
-        northLabel: 'N',
+        info: const [
+          ('Coordinate system', 'WGS 84 / Pseudo-Mercator (EPSG:3857)'),
+          ('Map centre', '0.5000° S, 117.1500° E'),
+          ('Extent', '117.0602° E – 117.2398° E\n0.5649° S – 0.4351° N'),
+          ('Issued', '4 December 2026, 14:05 WITA'),
+        ],
+        disclaimer: 'For general information.',
+        northLabel: 'NORTH',
+        scaleLabel: 'Scale',
         note: 'Print at 100%',
         credits: '© OpenStreetMap contributors',
       ));

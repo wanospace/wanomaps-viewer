@@ -12,7 +12,7 @@ import '../intel/connectors/rain.dart';
 import '../intel/connectors/weather.dart' show zoneName;
 import '../intel/fire_style.dart';
 import '../intel/intel_controller.dart';
-import '../intel/intel_sheets.dart' show hhmm, monthLabel, rainTimeLabel;
+import '../intel/intel_sheets.dart' show classRange, hhmm, monthLabel, rainTimeLabel;
 import '../userdata/annotation.dart';
 import '../wmp/wmp_color.dart';
 import 'print_geometry.dart';
@@ -28,6 +28,40 @@ String issuedText(DateTime local) =>
 String paperText(PrintLayout l) => tr(l.paperName);
 
 int _argb(String? wmp, int orElse) => parseWmpColor(wmp) ?? orElse;
+
+/// The themes on the map, most specific first (data layers, then the user's own data).
+List<String> mapThemes({required IntelState intel, bool project = false, bool imported = false, bool marks = false}) {
+  final on = intel.active;
+  return [
+    if (on.contains('firms') && intel.resultOf('firms').features.isNotEmpty) tr('Firespot'),
+    if (on.contains('chirps') && intel.resultOf('chirps').image != null) tr('Monthly Rainfall'),
+    if (on.contains('rain') && intel.resultOf('rain').tiles != null) tr('Rain Now'),
+    if (on.contains('landcover') && intel.resultOf('landcover').tiles != null) tr('Land Cover'),
+    if (project) tr('Project Data'),
+    if (imported) tr('Imported Data'),
+    if (marks) tr('Field Marks'),
+  ];
+}
+
+/// "Firespot Map", "Peta Firespot dan Tutupan Lahan": at most two themes in the title.
+String mapTitle(List<String> themes) {
+  if (themes.isEmpty) return tr('Location Map');
+  final t = themes.length == 1 ? themes.first : trf('{a} and {b}', {'a': themes[0], 'b': themes[1]});
+  return trf('{theme} Map', {'theme': t});
+}
+
+/// File name for the PDF: "WanoMaps - Peta Firespot 2026-12-04.pdf".
+String printFileName(String title, DateTime now) {
+  final safe = title.replaceAll(RegExp(r'[^\w\- ]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return 'WanoMaps - ${safe.isEmpty ? tr('Map') : safe} ${now.year}-${two(now.month)}-${two(now.day)}.pdf';
+}
+
+String _rainRange(int i) {
+  final v = kRainLegend[i].$1;
+  if (i == kRainLegend.length - 1) return '> ${v.replaceAll('+', '')} mm/h';
+  return '$v–${kRainLegend[i + 1].$1.replaceAll('+', '')} mm/h';
+}
 
 PrintSheet composeSheet({
   required PrintLayout layout,
@@ -92,7 +126,7 @@ PrintSheet composeSheet({
       legend.add(LegendEntry(
         tr('Rain rate (mm/h)'),
         symbol: LegendSymbol.classes,
-        classes: kRainLegend,
+        classes: [for (var i = 0; i < kRainLegend.length; i++) (_rainRange(i), kRainLegend[i].$2)],
         note: [
           if (r.validTime != null) rainTimeLabel(r.validTime!),
           tr('NASA IMERG satellite estimate'),
@@ -108,7 +142,10 @@ PrintSheet composeSheet({
       legend.add(LegendEntry(
         percent ? tr('Monthly rainfall compared with normal (%)') : tr('Monthly rainfall (mm)'),
         symbol: LegendSymbol.classes,
-        classes: [for (final (_, label, color) in percent ? kChirpsPercentLegend : kChirpsTotalLegend) (label, color)],
+        classes: [
+          for (var i = 0; i < (percent ? kChirpsPercentLegend : kChirpsTotalLegend).length; i++)
+            (classRange(percent ? kChirpsPercentLegend : kChirpsTotalLegend, i), (percent ? kChirpsPercentLegend : kChirpsTotalLegend)[i].$3),
+        ],
         note: [
           if (vt != null) monthLabel(vt.year, vt.month),
           tr('CHIRPS v3 estimate'),
@@ -128,16 +165,15 @@ PrintSheet composeSheet({
     }
   }
 
-  final info = <String>[
-    '${tr('Coordinate system')}: WGS 84 / Pseudo-Mercator (EPSG:3857)',
-    '${tr('Grid')}: ${tr('geographic degrees (WGS 84)')}',
-    '${tr('Map centre')}: ${_deg(extent.centreLat, lat: true)}, ${_deg(extent.centreLon, lat: false)}',
-    '${tr('Extent')}: ${extent.west.toStringAsFixed(4)}° – ${extent.east.toStringAsFixed(4)}° E/W, '
-        '${extent.south.toStringAsFixed(4)}° – ${extent.north.toStringAsFixed(4)}° N/S',
-    '${tr('Scale')}: $scale ${trf('on {paper}', {'paper': paper})}',
-    '${tr('Issued')}: ${issuedText(now)}',
-    '${tr('Made with')}: WanoMaps $kAppVersion',
-    tr('For general information. Satellite and model layers are estimates; check important details in the field.'),
+  final info = <(String, String)>[
+    (tr('Coordinate system'), 'WGS 84 / Pseudo-Mercator (EPSG:3857)'),
+    (tr('Grid'), tr('geographic degrees (WGS 84)')),
+    (tr('Map centre'), '${_deg(extent.centreLat, lat: true)}, ${_deg(extent.centreLon, lat: false)}'),
+    (tr('Extent'), '${_deg(extent.west, lat: false)} – ${_deg(extent.east, lat: false)}\n'
+        '${_deg(extent.south, lat: true)} – ${_deg(extent.north, lat: true)}'),
+    (tr('Scale'), '$scale ${trf('on {paper}', {'paper': paper})}'),
+    (tr('Issued'), issuedText(now)),
+    (tr('Made with'), 'WanoMaps $kAppVersion'),
   ];
 
   return PrintSheet(
@@ -145,18 +181,15 @@ PrintSheet composeSheet({
     extent: extent,
     mapImage: mapImage,
     title: title,
-    subtitle: trf('Centre {lat}, {lon} · Scale {scale} on {paper}', {
-      'lat': _deg(extent.centreLat, lat: true),
-      'lon': _deg(extent.centreLon, lat: false),
-      'scale': scale,
-      'paper': paper,
-    }),
+    subtitle: trf('Issued {date}', {'date': issuedText(now)}),
     legendTitle: tr('LEGEND'),
     legend: legend,
     infoTitle: tr('MAP INFORMATION'),
     info: info,
+    disclaimer: tr('For general information. Satellite and model layers are estimates; check important details in the field.'),
     northLabel: tr('NORTH'),
-    note: trf('Print at 100% on {paper} · the scale is true along the centre line of the map · coordinates embedded (GeoPDF)', {'paper': paper}),
+    scaleLabel: tr('Scale'),
+    note: trf('Print at 100% on {paper}; the scale is true along the centre line of the map. Coordinates embedded (GeoPDF).', {'paper': paper}),
     credits: '$attribution · ${tr('Map engine')}: MapLibre Native',
   );
 }

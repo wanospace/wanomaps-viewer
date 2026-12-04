@@ -29,6 +29,8 @@ class MmRect {
 
 enum Paper { a4, a3 }
 
+/// Where things go on the sheet: the map frame and one panel with title, north arrow, scale,
+/// legend and map information (to the right of the map in landscape, under it in portrait).
 class PrintLayout {
   const PrintLayout({
     required this.paper,
@@ -36,22 +38,21 @@ class PrintLayout {
     required this.width,
     required this.height,
     required this.k,
-    required this.title,
-    required this.subtitle,
     required this.map,
-    required this.north,
-    required this.legend,
-    required this.info,
-    required this.scaleBar,
-    required this.note,
-    required this.credits,
+    required this.panel,
   });
 
   final Paper paper;
   final bool landscape;
   final double width, height; // page, mm
   final double k; // text and line scale (1 on A3)
-  final MmRect title, subtitle, map, north, legend, info, scaleBar, note, credits;
+  final MmRect map, panel;
+
+  /// Neat line round the sheet.
+  MmRect get border => MmRect(5 * k, 5 * k, width - 10 * k, height - 10 * k);
+
+  /// Longest scale bar that fits in the panel.
+  double get scaleBarMaxMm => (landscape ? panel.w - 30 * k : 62 * k);
 
   String get paperName => '${paper == Paper.a3 ? 'A3' : 'A4'} ${landscape ? 'landscape' : 'portrait'}';
 }
@@ -67,15 +68,8 @@ PrintLayout printLayout(Paper paper, {required bool landscape}) {
           width: 420 * k,
           height: 297 * k,
           k: k,
-          title: r(10, 6, 335, 13),
-          subtitle: r(10, 19, 335, 8),
-          map: r(10, 30, 335, 243),
-          north: r(371, 8, 24, 26),
-          legend: r(354, 40, 58, 135),
-          info: r(353, 178, 61, 95),
-          scaleBar: r(12, 276, 90, 11),
-          note: r(120, 278, 225, 7),
-          credits: r(10, 288, 404, 6),
+          map: r(10, 10, 314, 277),
+          panel: r(328, 10, 82, 277),
         )
       : PrintLayout(
           paper: paper,
@@ -83,15 +77,8 @@ PrintLayout printLayout(Paper paper, {required bool landscape}) {
           width: 297 * k,
           height: 420 * k,
           k: k,
-          title: r(10, 6, 277, 13),
-          subtitle: r(10, 19, 277, 8),
-          map: r(10, 30, 277, 290),
-          north: r(14, 340, 24, 26),
-          legend: r(48, 337, 122, 70),
-          info: r(174, 336, 113, 72),
-          scaleBar: r(12, 323, 90, 11),
-          note: r(110, 325, 177, 7),
-          credits: r(10, 411, 277, 6),
+          map: r(10, 10, 277, 318),
+          panel: r(10, 332, 277, 78),
         );
 }
 

@@ -1,7 +1,7 @@
 name: wanomaps_viewer
 description: WanoMaps Viewer — mobile GIS viewer for .wmp packages created by WanoMaps Builder.
 publish_to: none
-version: 0.11.0+11
+version: 0.12.0+12
 
 environment:
   sdk: ">=3.8.0 <4.0.0"

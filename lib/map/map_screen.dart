@@ -35,6 +35,8 @@ import '../intel/dataset.dart';
 import '../intel/fire_style.dart';
 import '../intel/intel_controller.dart';
 import '../intel/intel_sheets.dart';
+import '../intel/point_data_sheet.dart';
+import '../intel/connectors/landcover.dart' show landCoverYear;
 import '../online/online.dart';
 import '../overlays/overlay_store.dart';
 import '../print/print_content.dart';
@@ -710,6 +712,10 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       }
     }
     if (!mounted) return;
+    // switched-on raster layers (monthly rainfall, land cover, rain now) are read at the point too, so a
+    // project feature underneath never hides them
+    final zoom = camera.value.zoom;
+    final readings = readableLayersOn(ref.read(intelProvider)).isEmpty ? null : PointDataCard(lonLat: ll, zoom: zoom);
     if (annId != null) return _openAnnotation(annId);
     if (fire != null) {
       final fp = fire['properties'] as Map;
@@ -720,18 +726,16 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     if (trackId != null) return _openTrack(trackId);
     if (overlayHits.isNotEmpty) {
       await _highlight(hits.whereType<Map>().where((h) => (h['properties'] as Map?)?['ovl_id'] != null).map((h) => h['geometry']).whereType<Map>().firstOrNull?.cast<String, Object?>());
-      await _showOverlayFeatures(overlayHits);
+      await _showOverlayFeatures(overlayHits, header: readings);
       await _highlight(null);
     } else if (picks.isNotEmpty && widget.project != null && manifest != null) {
       await _highlight(_wmpGeometry(picks.first));
       if (!mounted) return;
-      await showFeatureSheet(context, projectDir: widget.project!.dir, manifest: manifest!, picks: picks);
+      await showFeatureSheet(context, projectDir: widget.project!.dir, manifest: manifest!, picks: picks, header: readings);
       await _highlight(null);
     } else {
-      // nothing drawn was hit: read the monthly rainfall under the finger when that layer is on
-      final s = ref.read(intelProvider);
-      final r = s.resultOf('chirps');
-      if (s.active.contains('chirps') && r.grid != null && r.validTime != null) await showChirpsValue(context, r, ll);
+      // nothing drawn was hit: what the switched-on data layers say under the finger
+      if (readings != null) await showPointData(context, lonLat: ll, zoom: zoom);
     }
   }
 
@@ -823,7 +827,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     await _highlight(null);
   }
 
-  Future<void> _showOverlayFeatures(List<Map> hits) => showModalBottomSheet<void>(
+  Future<void> _showOverlayFeatures(List<Map> hits, {Widget? header}) => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
@@ -831,6 +835,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
           expand: false,
           initialChildSize: 0.45,
           builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+            ?header,
             for (final h in hits) ...[
               Text('${h['name'] ?? 'Feature'}', style: Theme.of(c).textTheme.titleLarge),
               Text(widget.overlays.where((o) => o.id == h['ovl_id']).firstOrNull?.name ?? '', style: Theme.of(c).textTheme.bodySmall),
@@ -1036,7 +1041,8 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                   ),
                 ),
               ),
-              Wrap(children: [
+              // keep clear of the button column on the right (pills wrap to a new line instead)
+              Padding(padding: const EdgeInsets.only(right: 64), child: Wrap(children: [
                 if (rec.status != RecStatus.idle)
                   StatusPill(
                     icon: rec.status == RecStatus.recording ? Icons.fiber_manual_record : Icons.pause,
@@ -1046,6 +1052,8 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                   ),
                 if (intel.active.contains('firms')) _firePill(intel),
                 if (intel.active.contains('rain')) _rainPill(intel),
+                if (intel.active.contains('chirps')) _chirpsPill(intel),
+                if (intel.active.contains('landcover')) _landCoverPill(intel),
                 ValueListenableBuilder<bool?>(
                   valueListenable: online,
                   builder: (_, v, _) => v == false
@@ -1068,7 +1076,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                     label: 'GPS ±${gps.position!.accuracy.round()} m',
                     color: gps.position!.accuracy <= 15 ? Colors.green.shade700 : (gps.position!.accuracy <= 40 ? Colors.orange.shade800 : scheme.error),
                   ),
-              ]),
+              ])),
             ]),
           ),
         ),
@@ -1196,6 +1204,32 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       onTap: () => showDatasetDetails(context, allDatasets.firstWhere((d) => d.id == 'rain')),
     );
   }
+
+  Widget _chirpsPill(IntelState s) {
+    final r = s.resultOf('chirps');
+    final t = r.validTime;
+    return StatusPill(
+      icon: switch (r.status) {
+        FetchStatus.loading => Icons.downloading,
+        FetchStatus.error => Icons.cloud_off,
+        _ => Icons.calendar_month_outlined,
+      },
+      color: r.status == FetchStatus.error ? Theme.of(context).colorScheme.error : const Color(0xFF35978F),
+      label: r.status == FetchStatus.error
+          ? tr('Monthly rainfall · no data')
+          : t == null
+              ? tr('Monthly rainfall · loading…')
+              : trf('Monthly rainfall · {month}', {'month': monthLabel(t.year, t.month)}),
+      onTap: () => showDatasetDetails(context, allDatasets.firstWhere((d) => d.id == 'chirps')),
+    );
+  }
+
+  Widget _landCoverPill(IntelState s) => StatusPill(
+        icon: Icons.forest_outlined,
+        color: const Color(0xFF358221),
+        label: trf('Land cover {year}', {'year': landCoverYear(s.options)}),
+        onTap: () => showDatasetDetails(context, allDatasets.firstWhere((d) => d.id == 'landcover')),
+      );
 
   Future<void> _openIntel() => showIntelCatalog(context, onBasemap: (id) => _setBasemap(id), centre: () => _center);
 
@@ -1503,7 +1537,13 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   Future<void> _printMap() async {
     final c = controller;
     if (c == null || !_ready || _printing) return;
-    final opts = await showPrintOptions(context, defaultTitle: manifest?.projectName ?? tr('Map'));
+    final themes = mapThemes(
+      intel: ref.read(intelProvider),
+      project: widget.project != null,
+      imported: widget.overlays.any((o) => o.onMap && !ref.read(hiddenOverlaysProvider).contains(o.id)),
+      marks: ref.read(annotationsVisibleProvider) && ref.read(annotationsProvider).isNotEmpty,
+    );
+    final opts = await showPrintOptions(context, defaultTitle: mapTitle(themes));
     if (opts == null || !mounted) return;
     _printing = true;
     final messenger = ScaffoldMessenger.of(context);
@@ -1542,6 +1582,9 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       widthM: plan.width * metresPerPixel(plan.zoom),
       heightM: plan.height * metresPerPixel(plan.zoom),
     );
+    // The snapshotter always draws the MapLibre logo in the bottom-left corner: render a strip above and
+    // below the frame (same centre) and cut both off, so the printed frame is exactly [extent].
+    const logoStrip = 40;
     Uint8List? png;
     Object? error;
     var swapped = false;
@@ -1553,7 +1596,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       await c.setStyle(jsonEncode(doc));
       await swap.future.timeout(const Duration(seconds: 20));
       await c.moveCamera(CameraUpdate.newCameraPosition(CameraPosition(target: cam.target, zoom: plan.zoom)));
-      png = await c.takeSnapshot(width: plan.width, height: plan.height).timeout(const Duration(seconds: 120));
+      png = await c.takeSnapshot(width: plan.width, height: plan.height + 2 * logoStrip).timeout(const Duration(seconds: 120));
     } on Object catch (e) {
       error = e;
     } finally {
@@ -1575,7 +1618,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     if (png != null && mounted) {
       status.value = tr('Making the PDF…');
       try {
-        final jpg = await _jpegInIsolate(png);
+        final jpg = await _jpegInIsolate(png, logoStrip / (plan.height + 2 * logoStrip));
         final settings = ref.read(settingsProvider);
         final basemap = basemaps.where((x) => x.id == _activeId(settings.basemap)).firstOrNull;
         final shown = ref.read(annotationsVisibleProvider) ? ref.read(annotationsProvider) : const <Annotation>[];
@@ -1610,9 +1653,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       messenger.showSnackBar(SnackBar(content: Text(trf('The map could not be printed: {reason}', {'reason': '${error ?? tr('no picture')}'}))));
       return;
     }
-    final now = DateTime.now();
-    final safe = opts.title.replaceAll(RegExp(r'[^\w\- ]+'), '_').trim();
-    final name = '${safe.isEmpty ? 'wanomaps' : safe} ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.pdf';
+    final name = printFileName(opts.title, DateTime.now());
     try {
       final saved = await FilePicker.saveFile(fileName: name, bytes: pdf, mimeType: 'application/pdf', dialogTitle: name);
       if (saved != null) messenger.showSnackBar(SnackBar(content: Text(trf('Saved {name}', {'name': name}))));
@@ -1844,11 +1885,14 @@ class _ToolPanel extends StatelessWidget {
 }
 
 /// JPEG keeps the PDF small (a PNG of a satellite basemap is several times bigger).
-Uint8List _pngToJpeg(Uint8List png) {
+/// JPEG of [png] without the strips of [cut] (fraction of the height) at the top and bottom.
+Uint8List _pngToJpeg(Uint8List png, double cut) {
   final pic = img.decodePng(png);
   if (pic == null) throw const FormatException('map picture unreadable');
-  return Uint8List.fromList(img.encodeJpg(pic, quality: 88));
+  final strip = (pic.height * cut).round();
+  final framed = img.copyCrop(pic, x: 0, y: strip, width: pic.width, height: pic.height - 2 * strip);
+  return Uint8List.fromList(img.encodeJpg(framed, quality: 88));
 }
 
 // top-level, so the isolate gets only the picture (a closure inside the state would capture it)
-Future<Uint8List> _jpegInIsolate(Uint8List png) => Isolate.run(() => _pngToJpeg(png));
+Future<Uint8List> _jpegInIsolate(Uint8List png, double cut) => Isolate.run(() => _pngToJpeg(png, cut));

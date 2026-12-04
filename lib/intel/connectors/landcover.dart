@@ -39,6 +39,18 @@ const kLandCoverLegend = <(String, int)>[
   ('Clouds (no data)', 0xFFC8C8C8),
 ];
 
+/// What each class means on the ground (after the provider's class definitions), for the legend.
+const kLandCoverMeaning = <String, String>{
+  'Water': 'Rivers, lakes, ponds and sea: open water for most of the year.',
+  'Trees': 'Tall, dense tree cover: natural forest and also tree plantations such as oil palm, rubber or acacia.',
+  'Flooded vegetation': 'Plants mixed with water for most of the year: swamps, mangroves, wet peat areas.',
+  'Crops': 'Planted crops lower than trees: rice fields, maize, vegetables, young dryland crops.',
+  'Built area': 'Buildings, roads, paved areas, settlements and mills.',
+  'Bare ground': 'Little or no plants: open soil, sand, rock, newly cleared land, mines.',
+  'Rangeland': 'Open grass and shrubs with few trees: scrub, fallow land, young regrowth.',
+  'Clouds (no data)': 'Cloud all year, so the satellite saw nothing: no information, not a land type.',
+};
+
 const landCoverDataset = DatasetDef(
   id: 'landcover',
   name: 'Land cover 10 m (Sentinel-2, yearly)',

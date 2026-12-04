@@ -164,8 +164,10 @@ class ChirpsControls extends ConsumerWidget {
       Text(
           percent
               ? tr('Percent of the long-term mean for that month: brown = drier than usual, green = wetter.')
-              : tr('Millimetres of rain in the month. Tap the map to read the value at a point.'),
+              : tr('Millimetres of rain in the month: brown = little rain (dry month), blue = a lot of rain.'),
           style: muted),
+      Text(tr('Each square is one CHIRPS pixel of about 5.5 km; squares in the same class have the same colour. '
+          'Tap the map to read the exact value at a point.'), style: muted),
       if (percent) Text(tr('The first time, about 2 MB of long-term mean is downloaded for each month.'), style: muted),
     ]);
   }
@@ -183,50 +185,27 @@ class _ClassBar extends StatelessWidget {
           for (final (_, label, _) in legend)
             Expanded(child: Text(label, style: const TextStyle(fontSize: 10.5), textAlign: TextAlign.center)),
         ]),
+        const SizedBox(height: 6),
+        // the same classes as a list, so each colour reads as a range
+        Wrap(spacing: 10, runSpacing: 3, children: [
+          for (var i = 0; i < legend.length; i++)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(width: 12, height: 12, decoration: BoxDecoration(color: Color(legend[i].$3), border: Border.all(color: Colors.black26))),
+              const SizedBox(width: 4),
+              Text(classRange(legend, i), style: const TextStyle(fontSize: 11.5)),
+            ]),
+        ]),
       ]);
 }
 
-/// Value of a one-picture layer (CHIRPS) at a tapped point.
-Future<void> showChirpsValue(BuildContext context, LayerResult r, List<double> lonLat) {
-  final g = r.grid!, t = r.validTime!;
-  final v = g.valueAt(lonLat[0], lonLat[1]);
-  final n = g.normalAt(lonLat[0], lonLat[1]);
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (c) {
-      final scheme = Theme.of(c).colorScheme;
-      final data = Theme.of(c).extension<DataColors>()!;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.water_drop_outlined, color: Color(0xFF1565C0)),
-            const SizedBox(width: 8),
-            Expanded(child: Text(trf('Rainfall {month}', {'month': monthLabel(t.year, t.month)}), style: Theme.of(c).textTheme.titleLarge)),
-          ]),
-          const SizedBox(height: 6),
-          KindTag(tr('Observation'), color: data.observation),
-          const SizedBox(height: 10),
-          if (v == null)
-            Text(tr('No data here (sea, lake or outside the area read).'))
-          else ...[
-            Text(trf('{mm} mm in the month', {'mm': v.toStringAsFixed(0)}), style: Theme.of(c).textTheme.headlineSmall),
-            if (n != null && n > 0)
-              Text(trf('Normal for this month: {n} mm — {p}% of normal', {
-                'n': n.toStringAsFixed(0),
-                'p': (v / n * 100).toStringAsFixed(0),
-              })),
-          ],
-          const SizedBox(height: 8),
-          Text(trf('Pixel about 5.5 km around {lat}, {lon}. Source: CHIRPS v3 (Climate Hazards Center, UCSB).', {
-            'lat': lonLat[1].toStringAsFixed(3),
-            'lon': lonLat[0].toStringAsFixed(3),
-          }), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-        ]),
-      );
-    },
-  );
+/// "50–100 mm" style range of class [i] (the last one open-ended).
+String classRange(List<(double, String, int)> legend, int i) {
+  final percent = legend.first.$2.contains('%');
+  final unit = percent ? '%' : ' mm';
+  String f(double v) => v.toStringAsFixed(0);
+  if (i == legend.length - 1) return '> ${f(legend[i].$1)}$unit';
+  if (i == 0 && percent) return '< ${f(legend[1].$1)}$unit';
+  return '${f(legend[i].$1)}–${f(legend[i + 1].$1)}$unit';
 }
 
 /// Rain rate colours (mm per hour).
@@ -251,14 +230,31 @@ class LandCoverLegend extends StatelessWidget {
   const LandCoverLegend({super.key});
 
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 12, runSpacing: 4, children: [
-        for (final (name, c) in kLandCoverLegend)
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 12, height: 12, decoration: BoxDecoration(color: Color(c), border: Border.all(color: Colors.black26))),
-            const SizedBox(width: 4),
-            Text(tr(name), style: const TextStyle(fontSize: 12)),
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final (name, c) in kLandCoverLegend)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+                width: 14,
+                height: 14,
+                margin: const EdgeInsets.only(top: 2),
+                decoration: BoxDecoration(color: Color(c), border: Border.all(color: Colors.black26))),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: tr(name), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                if (kLandCoverMeaning[name] != null)
+                  TextSpan(text: ' · ${tr(kLandCoverMeaning[name]!)}', style: TextStyle(fontSize: 12, color: muted)),
+              ])),
+            ),
           ]),
-      ]);
+        ),
+      Text(tr('Tap the map to see the class at a point.'), style: TextStyle(fontSize: 11.5, color: muted)),
+    ]);
+  }
 }
 
 class FireLegend extends StatelessWidget {

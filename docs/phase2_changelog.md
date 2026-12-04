@@ -1,5 +1,23 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.12.0 — Data layers read at a point, legends on the map, tidier print sheet
+- **"Data layers at this point"** (`lib/intel/point_data_sheet.dart`, `lib/intel/point_reading.dart`): a tap on the
+  map reads every switched-on raster layer — monthly rainfall (CHIRPS mm and % of normal), land cover class with what
+  it means on the ground, and rain now (IMERG mm/h range). When a project (WMP) or imported feature is under the
+  finger, the readings are shown at the top of its attribute sheet, so the feature no longer hides the data layer.
+  Land cover and rain are read from the same map tile the app draws, matched exactly to the provider's colour table
+  (Esri cartographic renderer; GIBS `GPM_Precipitation_Rate` v1.3, 220 ranges). GIBS "below 0.1 mm/h" and "no data"
+  are told apart; an unknown colour is reported as unknown, never guessed.
+- **Status pills for monthly rainfall and land cover** next to the rain pill: tap to open legend, month/year and
+  opacity. Pills keep clear of the button column. CHIRPS legend now lists each colour as a range (0–50 mm …);
+  land cover legend explains every class (e.g. tree plantations are "Trees").
+- **Print sheet redesigned**: map frame plus one panel (right in landscape, below in portrait) with
+  "WANOMAPS", the map title, issue date, north arrow and scale bar, legend (class colours as ranges, two columns
+  when long), a map information table and credits — no empty boxes. Default title from the layers shown
+  ("Peta Firespot", "Peta Curah Hujan Bulanan dan Tutupan Lahan"; project/imported data/marks otherwise), file
+  name "WanoMaps - <title> <date>.pdf". The MapLibre logo the snapshotter draws in the corner is cut off (a strip
+  is rendered above and below the frame and removed, so the extent and georeference stay exact).
+
 ## 0.11.0 — Monthly rainfall (CHIRPS), print to georeferenced PDF, compass heading-up, membership switched off for testing
 - **Print map (PDF)** (`lib/print/`, printer button on the map): the area on screen as an A4 or A3 sheet, landscape
   or portrait, laid out like a classic GIS print template (title and subtitle on top; map frame with a degree grid;

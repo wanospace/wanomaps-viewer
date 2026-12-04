@@ -21,6 +21,7 @@ Future<void> showFeatureSheet(
   required String projectDir,
   required WmpManifest manifest,
   required List<({String layerUid, int fid})> picks,
+  Widget? header, // e.g. the data-layer readings at the tapped point
 }) async {
   final gpkg = GpkgReader(p.join(projectDir, 'data', 'vectors.gpkg'));
   final records = <(WmpLayer, FeatureRecord)>[];
@@ -42,13 +43,13 @@ Future<void> showFeatureSheet(
       initialChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (_, controller) => records.length == 1
-          ? _FeatureView(records.first.$1, records.first.$2, manifest, projectDir, controller)
+          ? _FeatureView(records.first.$1, records.first.$2, manifest, projectDir, controller, header)
           : DefaultTabController(
               length: records.length,
               child: Column(children: [
                 TabBar(isScrollable: true, tabs: [for (final (l, r) in records) Tab(text: _title(l, r))]),
                 Expanded(
-                  child: TabBarView(children: [for (final (l, r) in records) _FeatureView(l, r, manifest, projectDir, null)]),
+                  child: TabBarView(children: [for (final (l, r) in records) _FeatureView(l, r, manifest, projectDir, null, header)]),
                 ),
               ]),
             ),
@@ -64,7 +65,8 @@ String _title(WmpLayer l, FeatureRecord r) {
 }
 
 class _FeatureView extends StatelessWidget {
-  const _FeatureView(this.layer, this.record, this.manifest, this.projectDir, this.controller);
+  const _FeatureView(this.layer, this.record, this.manifest, this.projectDir, this.controller, this.header);
+  final Widget? header;
   final WmpLayer layer;
   final FeatureRecord record;
   final WmpManifest manifest;
@@ -80,6 +82,7 @@ class _FeatureView extends StatelessWidget {
     final docs = [...manifest.documentsForFeature(layer.uid, key), ...manifest.documentsForLayer(layer.uid)];
     final fields = layer.popupFields.where((f) => f != titleField && f != subtitleField).toList();
     return ListView(controller: controller, padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+      if (header != null) ...[const SizedBox(height: 8), header!],
       Text(_title(layer, record), style: t.titleLarge),
       if (subtitleField != null) Text(_fmt(record.attributes[subtitleField.name]), style: t.bodyMedium),
       Text(layer.name, style: t.labelMedium?.copyWith(color: Theme.of(context).colorScheme.outline)),
