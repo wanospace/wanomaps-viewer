@@ -18,7 +18,7 @@ void main() {
         d.name, d.description, d.provider, d.license, d.coverage, d.resolution, d.period, d.updateFrequency,
         ...d.limitations,
       ],
-      for (final g in govLayers) ...[g.attribution, g.theme, for (final (l, _) in g.legend) l, ...g.fields.values],
+      for (final g in allGovLayers) ...[g.attribution, g.theme, for (final (l, _) in g.legend) l, ...g.fields.values],
       for (final (n, _) in kLandCoverLegend) n,
       ...kLandCoverMeaning.values,
       kTagline, kAppSummary, ...kFeatures,

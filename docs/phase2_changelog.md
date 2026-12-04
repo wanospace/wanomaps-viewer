@@ -1,5 +1,11 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.15.1 — Oil palm permits and HGU paused
+- **Paused** (owner's decision, 2026-12-04): `plantation-permits` (oil palm permits cover only some regencies)
+  and `hgu-palm` (PITTI HGU / oil palm cover, to be discussed). Both stay in `allGovLayers`; `kPausedGovLayers`
+  keeps them out of `govLayers` and `govLayer()`, so the catalogue, saved options and print do not offer them.
+- Native Google sign-in enabled in the release build (`GOOGLE_WEB_CLIENT_ID` in the git-ignored build config).
+
 ## 0.15.0 — HGU & oil palm for all Indonesia, PIPPIB period II, layer order, fixes
 - **Oil palm permits drew nothing**: one `dynamicLayers` request for the 29 regency layers was ~30,000
   characters and Satu Peta answers HTTP 400 above ~8,000. A tile layer can now come in parts (templates joined by

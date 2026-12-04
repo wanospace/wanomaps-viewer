@@ -256,7 +256,8 @@ const _satuPetaLicence = 'Public government data (Kebijakan Satu Peta, BIG); cit
 const _planologiLicence = 'Public government data (Kementerian Kehutanan, Ditjen Planologi Kehutanan); cite the source. Not a legal document.';
 const _sigapLicence = 'Public government data (KLHK SIGAP); cite the source. Not a legal document.';
 
-final govLayers = <GovLayer>[
+/// Every government layer the app knows, including paused ones (tests use this).
+final allGovLayers = <GovLayer>[
   GovLayer(
     def: const DatasetDef(
       id: 'hydro-prod',
@@ -643,5 +644,12 @@ final _pittiDynamic = () {
     },
   ]);
 }();
+
+/// Layers kept in the code but not offered for now (owner's decision, 2026-12-04): oil palm permits
+/// cover only some regencies, and HGU / oil palm cover is to be discussed first.
+const kPausedGovLayers = {'plantation-permits', 'hgu-palm'};
+
+/// The government layers offered in the app.
+final govLayers = [for (final l in allGovLayers) if (!kPausedGovLayers.contains(l.id)) l];
 
 GovLayer? govLayer(String id) => govLayers.where((l) => l.id == id).firstOrNull;

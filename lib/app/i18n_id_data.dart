@@ -396,4 +396,8 @@ const kIndonesianData = <String, String>{
   'Fire detections could not be switched on when signed out.': 'Deteksi titik api tidak bisa dinyalakan saat belum masuk akun.',
   'Printed legend: PDF maps are no longer listed by their file name.': 'Legenda cetak: peta PDF tidak lagi dicantumkan dengan nama berkasnya.',
   'Government maps: hydrogeology, PIPPIB, forest concessions (PBPH), mining and oil palm permits with company names, and HGU and oil palm cover for all Indonesia.': 'Peta pemerintah: hidrogeologi, PIPPIB, konsesi hutan (PBPH), izin tambang dan izin kelapa sawit lengkap dengan nama perusahaan, serta HGU dan tutupan sawit seluruh Indonesia.',
+  'Government maps: hydrogeology, PIPPIB, forest concessions (PBPH) and mining permits with company names.': 'Peta pemerintah: hidrogeologi, PIPPIB, konsesi hutan (PBPH) dan izin tambang lengkap dengan nama perusahaan.',
+  'PIPPIB period II, layer order, Google sign-in in the app': 'PIPPIB periode II, urutan layer, masuk Google di dalam aplikasi',
+  'Google sign-in uses the phone\'s own Google account sheet instead of a browser page.': 'Masuk dengan Google memakai pilihan akun Google bawaan ponsel, tanpa membuka browser.',
+  'Oil palm permits and HGU / oil palm cover are paused for now.': 'Layer izin kelapa sawit dan HGU / tutupan sawit dinonaktifkan sementara.',
 };

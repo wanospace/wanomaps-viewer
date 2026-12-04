@@ -28,7 +28,7 @@ const kFeatures = [
   'Offline maps: WMP projects, georeferenced PDF maps and imported GIS files, with layers, legends and labels.',
   'GPS: your position and direction, markers with photos, measuring distance and area, drawing, and track recording with elevation.',
   'Map intelligence: fire hotspots (NASA FIRMS), rain now, monthly rainfall, land cover, weather forecast and hillshade.',
-  'Government maps: hydrogeology, PIPPIB, forest concessions (PBPH), mining and oil palm permits with company names, and HGU and oil palm cover for all Indonesia.',
+  'Government maps: hydrogeology, PIPPIB, forest concessions (PBPH) and mining permits with company names.',
   'Tap the map to read every data layer at that point.',
   'Print to a georeferenced PDF with title, legend, scale, grid and north arrow.',
   'Export markers, drawings and tracks to GPX, KML, KMZ and GeoJSON.',
@@ -36,13 +36,12 @@ const kFeatures = [
 ];
 
 const kReleases = [
-  Release('0.15.0', 'HGU and oil palm for all Indonesia, PIPPIB period II, layer order', [
-    (NoteKind.added, 'HGU and oil palm cover for all of Indonesia (PITTI, Kepmenko Ekon No. 134/2022): HGU with oil palm, HGU with other crops, and oil palm outside HGU.'),
+  Release('0.15.1', 'PIPPIB period II, layer order, Google sign-in in the app', [
     (NoteKind.added, 'Draw a data layer below your own maps: in the layer details, switch on "Draw below my maps" to put it under your WMP layers and imported files (above PDF maps). Also on the exported map.'),
     (NoteKind.improved, 'PIPPIB now shows 2026 period II (Kepmen Kehutanan No. 9336 Tahun 2026), from the Ministry of Forestry geoportal.'),
-    (NoteKind.improved, "Google sign-in can use the phone's own Google account sheet."),
+    (NoteKind.improved, "Google sign-in uses the phone's own Google account sheet instead of a browser page."),
     (NoteKind.improved, "What's new shows only the latest version."),
-    (NoteKind.fixed, 'Oil palm permits did not draw: the request was too long for the server; it is now sent in parts, with company names in every regency.'),
+    (NoteKind.improved, 'Oil palm permits and HGU / oil palm cover are paused for now.'),
     (NoteKind.fixed, 'Fire detections could not be switched on when signed out.'),
     (NoteKind.fixed, 'Printed legend: PDF maps are no longer listed by their file name.'),
   ]),
