@@ -158,6 +158,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   _Panel panel = _Panel.toolbar;
   bool follow = false;
   Timer? _onlineTimer;
+  AppLifecycleListener? _life; // no online checks while the app is hidden (screen off, tracking)
   int _onlineFails = 0;
   bool _zoomOnFix = false; // first fix after pressing My location zooms in
   final _images = <String>{};
@@ -197,6 +198,12 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     styleString = jsonEncode(built.style); // encoded once, not on every rebuild
     tool.addListener(_pushTool);
     route.addListener(_pushRoute);
+    _startOnlineChecks();
+    _life = AppLifecycleListener(onHide: () => _onlineTimer?.cancel(), onShow: _startOnlineChecks);
+  }
+
+  void _startOnlineChecks() {
+    _onlineTimer?.cancel();
     _onlineTimer = Timer.periodic(const Duration(seconds: 30), (_) => _checkOnline());
     _checkOnline();
   }
@@ -207,6 +214,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     if (_compassOn) ref.read(compassProvider.notifier).release();
     if (_headingUp) ref.read(compassProvider.notifier).release();
     _onlineTimer?.cancel();
+    _life?.dispose();
     _loadingTimer?.cancel();
     camera.dispose();
     loading.dispose();
