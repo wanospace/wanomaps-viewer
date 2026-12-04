@@ -64,13 +64,15 @@ class Annotation {
     this.lineWidth = 3,
     this.fillOpacity = 0.25,
     List<String>? photos,
+    Map<String, String>? attributes,
     DateTime? created,
     DateTime? modified,
     Map<String, Object?>? extra,
   })  : created = created ?? DateTime.now(),
         modified = modified ?? DateTime.now(),
         extra = extra ?? {},
-        photos = photos ?? [];
+        photos = photos ?? [],
+        attributes = attributes ?? {};
 
   final String id;
   final AnnotationKind kind;
@@ -79,6 +81,7 @@ class Annotation {
   String name, description, notes, category, symbol, color;
   double lineWidth, fillOpacity;
   List<String> photos; // file names in the project's userdata `photos/` folder
+  Map<String, String> attributes; // the user's own fields ("Owner": "PT X"), in the order entered
   final DateTime created;
   DateTime modified;
   final Map<String, Object?> extra; // unknown keys from newer versions are preserved
@@ -124,6 +127,7 @@ class Annotation {
         'line_width': lineWidth,
         'fill_opacity': fillOpacity,
         if (photos.isNotEmpty) 'photos': photos,
+        if (attributes.isNotEmpty) 'attributes': attributes,
         'created': created.toUtc().toIso8601String(),
         'modified': modified.toUtc().toIso8601String(),
       };
@@ -131,7 +135,7 @@ class Annotation {
   factory Annotation.fromJson(Map<String, dynamic> j) {
     const known = {
       'id', 'kind', 'geometry_type', 'coordinates', 'name', 'description', 'notes', 'category', 'symbol', 'color',
-      'line_width', 'fill_opacity', 'created', 'modified', 'photos',
+      'line_width', 'fill_opacity', 'created', 'modified', 'photos', 'attributes',
     };
     return Annotation(
       id: '${j['id']}',
@@ -150,6 +154,7 @@ class Annotation {
       lineWidth: (j['line_width'] as num?)?.toDouble() ?? 3,
       fillOpacity: (j['fill_opacity'] as num?)?.toDouble() ?? 0.25,
       photos: [for (final x in (j['photos'] as List? ?? const [])) '$x'],
+      attributes: {for (final e in (j['attributes'] as Map? ?? const {}).entries) '${e.key}': '${e.value ?? ''}'},
       created: DateTime.tryParse('${j['created']}')?.toLocal(),
       modified: DateTime.tryParse('${j['modified']}')?.toLocal(),
       extra: {for (final e in j.entries) if (!known.contains(e.key)) e.key: e.value},

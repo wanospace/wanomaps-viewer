@@ -90,6 +90,18 @@ void main() {
       expect(b.extra['future_key'], 42);
     });
 
+    test('own fields round-trip, and files without them still load', () {
+      final a = Annotation(id: 'f', kind: AnnotationKind.marker, geometryType: 'Point', coordinates: [
+        [117.0, -0.5]
+      ], attributes: {'Owner': 'PT X', 'Status': ''});
+      final store = AnnotationStore(tmp.path)..save([a]);
+      expect(store.load().single.attributes, {'Owner': 'PT X', 'Status': ''});
+      expect(store.load().single.attributes.keys, ['Owner', 'Status'], reason: 'order kept');
+      final old = Annotation.fromJson({'id': 'o', 'kind': 'marker', 'geometry_type': 'Point', 'coordinates': [[117.0, -0.5]]});
+      expect(old.attributes, isEmpty);
+      expect(old.toJson().containsKey('attributes'), isFalse, reason: 'files stay as they were until fields are added');
+    });
+
     test('damaged file is kept, not overwritten', () {
       File('${tmp.path}/annotations.json').writeAsStringSync('{broken');
       expect(AnnotationStore(tmp.path).load(), isEmpty);
@@ -201,6 +213,21 @@ void main() {
       expect(doc.findAllElements('Data').where((d) => d.getAttribute('name') == 'kind').last.innerText, 'track');
       final zip = ZipDecoder().decodeBytes(toKmz(kml));
       expect(zip.files.single.name, 'doc.kml');
+    });
+
+    test('own fields reach GeoJSON, KML and GPX; a clashing name is kept as attr_<name>', () {
+      final m = Annotation(id: 'm2', kind: AnnotationKind.marker, geometryType: 'Point', coordinates: [
+        [117.25, -0.5]
+      ], attributes: {'Owner': 'PT <X>', 'name': 'clash'});
+      final props = ((jsonDecode(toGeoJson(annotations: [m])) as Map)['features'] as List).single['properties'] as Map;
+      expect(props['Owner'], 'PT <X>');
+      expect(props['attr_name'], 'clash');
+      expect(props['name'], m.displayName);
+      final kml = XmlDocument.parse(toKml(annotations: [m]));
+      String? data(String n) => kml.findAllElements('Data').where((d) => d.getAttribute('name') == n).firstOrNull?.innerText;
+      expect(data('Owner'), 'PT <X>');
+      expect(data('attr_name'), 'clash');
+      expect(XmlDocument.parse(toGpx(annotations: [m])).findAllElements('desc').single.innerText, 'Owner: PT <X>\nname: clash');
     });
 
     test('GeoJSON carries measurements', () {

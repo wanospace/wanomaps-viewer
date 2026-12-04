@@ -27,6 +27,7 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
   final name = TextEditingController(text: a.name);
   final desc = TextEditingController(text: a.description);
   final notes = TextEditingController(text: a.notes);
+  final fields = [for (final e in a.attributes.entries) (TextEditingController(text: e.key), TextEditingController(text: e.value))];
   return showModalBottomSheet<Annotation>(
     context: context,
     isScrollControlled: true,
@@ -115,6 +116,40 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(labelText: tr('Notes'), border: OutlineInputBorder()),
               ),
+              label('Fields'),
+              for (final (i, (k, v)) in fields.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: k,
+                        maxLength: 40,
+                        decoration: InputDecoration(labelText: tr('Field'), counterText: '', border: const OutlineInputBorder(), isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: v,
+                        maxLength: 200,
+                        decoration: InputDecoration(labelText: tr('Value'), counterText: '', border: const OutlineInputBorder(), isDense: true),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: tr('Remove field'),
+                      onPressed: () => setState(() => fields.removeAt(i)),
+                    ),
+                  ]),
+                ),
+              TextButton.icon(
+                icon: const Icon(Icons.add),
+                label: Text(tr('Add field')),
+                onPressed: () => setState(() => fields.add((TextEditingController(), TextEditingController()))),
+              ),
               const SizedBox(height: 16),
               Row(children: [
                 const Spacer(),
@@ -125,7 +160,11 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
                     a
                       ..name = name.text.trim()
                       ..description = desc.text.trim()
-                      ..notes = notes.text.trim();
+                      ..notes = notes.text.trim()
+                      ..attributes = {
+                        for (final (k, v) in fields)
+                          if (k.text.trim().isNotEmpty) k.text.trim(): v.text.trim(),
+                      };
                     Navigator.pop(c, a);
                   },
                   child: Text(tr('Save')),
@@ -298,6 +337,7 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
           if (!isPoint) row('Vertices', '${a.coordinates.length}'),
           if (a.description.isNotEmpty) row('Description', a.description),
           if (a.notes.isNotEmpty) row('Notes', a.notes),
+          for (final f in a.attributes.entries) row(f.key, f.value.isEmpty ? '—' : f.value),
           row('Created', _stamp(a.created)),
           if (a.modified.difference(a.created).inSeconds.abs() > 10) row('Modified', _stamp(a.modified)),
         ]),

@@ -15,6 +15,10 @@ import 'track.dart';
 String _x(String s) =>
     s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 String _c(double v) => v.toStringAsFixed(7);
+/// The user's own fields, renamed `attr_<name>` where they would hide one of the app's.
+Map<String, String> _userFields(Annotation a, Iterable<String> ours) =>
+    {for (final e in a.attributes.entries) (ours.contains(e.key) ? 'attr_${e.key}' : e.key): e.value};
+
 String _data(String k, String v) => '<Data name="$k"><value>${_x(v)}</value></Data>';
 
 /// GPX 1.1: markers → waypoints, lines/measurements → routes, tracks → tracks (one segment per pause).
@@ -28,9 +32,9 @@ String toGpx({List<Annotation> annotations = const [], List<(Track, List<TrackPo
     b.writeln('  <wpt lat="${_c(p[1])}" lon="${_c(p[0])}">');
     b.writeln('    <time>${a.created.toUtc().toIso8601String()}</time>');
     b.writeln('    <name>${_x(a.displayName)}</name>');
-    if (a.description.isNotEmpty || a.notes.isNotEmpty) {
-      b.writeln('    <desc>${_x([a.description, a.notes].where((s) => s.isNotEmpty).join('\n'))}</desc>');
-    }
+    // GPX has no attribute fields: the user's fields go into the description as "name: value" lines
+    final desc = [a.description, a.notes, for (final e in a.attributes.entries) '${e.key}: ${e.value}'].where((s) => s.isNotEmpty);
+    if (desc.isNotEmpty) b.writeln('    <desc>${_x(desc.join('\n'))}</desc>');
     if (a.kind == AnnotationKind.marker) b.writeln('    <type>${_x(categoryOf(a.category).label)}</type>');
     b.writeln('  </wpt>');
   }
@@ -93,6 +97,7 @@ String toKml({List<Annotation> annotations = const [], List<(Track, List<TrackPo
         '${a.kind == AnnotationKind.marker ? '<Data name="category"><value>${_x(categoryOf(a.category).label)}</value></Data>' : ''}'
         '${a.geometryType == 'LineString' ? _data('length_m', a.length.toStringAsFixed(2)) : ''}'
         '${a.geometryType == 'Polygon' ? _data('area_m2', a.area.toStringAsFixed(1)) + _data('perimeter_m', a.length.toStringAsFixed(2)) : ''}'
+        '${_userFields(a, const ['name', 'description', 'kind', 'category', 'length_m', 'area_m2', 'perimeter_m']).entries.map((e) => _data(e.key, e.value)).join()}'
         '</ExtendedData>');
     switch (a.geometryType) {
       case 'Point':
@@ -133,13 +138,15 @@ Uint8List toKmz(String kml) {
   return Uint8List.fromList(ZipEncoder().encode(archive));
 }
 
+Map<String, Object?> _withUserFields(Annotation a, Map<String, Object?> ours) => {...ours, ..._userFields(a, ours.keys)};
+
 /// GeoJSON FeatureCollection (RFC 7946, WGS 84) with all user attributes.
 String toGeoJson({List<Annotation> annotations = const [], List<(Track, List<TrackPoint>)> tracks = const []}) {
   final features = <Map<String, Object?>>[
     for (final a in annotations)
       {
         'type': 'Feature',
-        'properties': {
+        'properties': _withUserFields(a, {
           'name': a.displayName,
           'kind': a.kind.name,
           if (a.kind == AnnotationKind.marker) 'category': categoryOf(a.category).label,
@@ -153,7 +160,7 @@ String toGeoJson({List<Annotation> annotations = const [], List<(Track, List<Tra
             'area_m2': double.parse(a.area.toStringAsFixed(1)),
             'perimeter_m': double.parse(a.length.toStringAsFixed(2)),
           },
-        },
+        }),
         'geometry': a.geometry,
       },
     for (final (t, pts) in tracks)

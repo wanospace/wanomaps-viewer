@@ -444,4 +444,9 @@ const kIndonesianData = <String, String>{
   'of this': 'dari fitur ini',
   'Degrees': 'Derajat',
   'UTM zone {zone} (WGS 84), every {step}': 'UTM zona {zone} (WGS 84), setiap {step}',
+  'Fields': 'Kolom data',
+  'Field': 'Kolom',
+  'Value': 'Nilai',
+  'Remove field': 'Hapus kolom',
+  'Add field': 'Tambah kolom',
 };

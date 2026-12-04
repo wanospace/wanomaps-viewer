@@ -44,6 +44,15 @@ These are automated checks on files produced by the app's own export code. They 
   - Re-checked in QGIS: the fields are present and equal to GeoJSON.
   - Guarded by a unit test in `test/unit/userdata_test.dart`.
 
+## User fields (P8)
+
+Markers and drawings can carry the user's own fields (for example `Pemilik`, `No. HGU`). In QGIS:
+- **GeoJSON:** each field is a column under its own name.
+- **KML/KMZ:** each field is a column as well. GDAL's LIBKML reader renames `No. HGU` to `No__HGU` (spaces and dots become `_`); the value is kept.
+- **GPX** has no field slot, so the fields are written into `desc` as `name: value` lines.
+
+A field named like one of the app's own (`name`, `kind`, …) is exported as `attr_<name>` so that it hides nothing.
+
 ## GeoPDF
 
 Six PDF maps from earlier rounds load in QGIS. Four were made by the app on the emulator and two by the print unit test. All of them load as **georeferenced rasters in EPSG:3857**, at the right place over East Kalimantan.
