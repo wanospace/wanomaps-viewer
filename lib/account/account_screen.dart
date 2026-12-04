@@ -147,20 +147,22 @@ class _SignInState extends ConsumerState<_SignIn> {
         for (final (icon, text) in kMemberBenefits)
           ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(icon, color: cs.primary), title: Text(tr(text))),
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          onPressed: () => _run(ref.read(accountProvider.notifier).signInWithGoogle),
-          icon: const Text('G', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-          label: Text(tr('Continue with Google')),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: Row(children: [
-            const Expanded(child: Divider()),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(tr('or with email'), style: t.bodySmall)),
-            const Expanded(child: Divider()),
-          ]),
-        ),
+        if (kGoogleSignInEnabled) ...[
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: () => _run(ref.read(accountProvider.notifier).signInWithGoogle),
+            icon: const Text('G', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
+            label: Text(tr('Continue with Google')),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Row(children: [
+              const Expanded(child: Divider()),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(tr('or with email'), style: t.bodySmall)),
+              const Expanded(child: Divider()),
+            ]),
+          ),
+        ],
         SegmentedButton<bool>(
           segments: [
             ButtonSegment(value: false, label: Text(tr('Sign in'))),

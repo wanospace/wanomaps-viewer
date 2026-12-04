@@ -55,6 +55,11 @@ const kAccountsEnabled = true;
 /// every feature stays open for everyone; the account is for news and update emails.
 const kMemberLimits = false;
 
+/// Google sign-in. Off since 2026-12-04 (Phase 02): the Supabase redirect URL and the Android OAuth
+/// client are not set up yet, so the flow cannot finish. Email sign-in stays. The Google code stays;
+/// set to true to bring the button back.
+const kGoogleSignInEnabled = false;
+
 bool get accountsAvailable => kAccountsEnabled && _url.isNotEmpty && _key.isNotEmpty;
 
 /// Call once before runApp. Without build config the app runs with accounts switched off.
@@ -171,6 +176,7 @@ class AccountController extends Notifier<AccountState> {
       _guard(() => _c.auth.signInWithPassword(email: email.trim(), password: password));
 
   Future<void> signInWithGoogle() => _guard(() async {
+        if (!kGoogleSignInEnabled) throw AccountException('Google sign-in is not available yet.');
         // ask the server first, so a provider that is not switched on yet gives a clear message
         // instead of an error page in the browser
         if (await _googleEnabled() == false) throw AccountException('Google sign-in is not switched on yet.');
