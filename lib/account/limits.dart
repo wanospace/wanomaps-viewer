@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/i18n.dart';
-import '../overlays/overlay_item.dart';
 import '../overlays/overlay_store.dart';
 import '../projects/project_library.dart';
 import 'account.dart';

@@ -61,7 +61,7 @@ StyleTranslation translateLayerStyle({
     final sym = (symbols[cls.symbolId] as Map?)?.cast<String, dynamic>() ?? _defaultSymbol(layer.geometryType);
     final base = <String, Object?>{
       'source': sourceId,
-      if (sourceLayer != null) 'source-layer': sourceLayer,
+      'source-layer': ?sourceLayer,
       if (cls.filter != null) 'filter': cls.filter,
       if (layer.minZoom != null) 'minzoom': layer.minZoom,
       if (layer.maxZoom != null) 'maxzoom': layer.maxZoom,
@@ -251,7 +251,7 @@ Map<String, Object?> _labelLayer(String id, String sourceId, String? sourceLayer
     'id': id,
     'type': 'symbol',
     'source': sourceId,
-    if (sourceLayer != null) 'source-layer': sourceLayer,
+    'source-layer': ?sourceLayer,
     if (layer.minZoom != null) 'minzoom': layer.minZoom,
     if (layer.maxZoom != null) 'maxzoom': layer.maxZoom,
     'metadata': {'wmp:layer': layer.uid, 'wmp:class': 'label'},

@@ -20,7 +20,7 @@ class OfflineBasemapStore {
     if (!d.existsSync()) return [];
     return [
       for (final sub in d.listSync().whereType<Directory>())
-        if (_read(sub.path) case final b?) b
+        ?_read(sub.path)
     ]..sort((a, b) => a.name.compareTo(b.name));
   }
 
@@ -62,7 +62,7 @@ class OfflineBasemapStore {
       minZ = z['a'] as int?;
       maxZ = z['b'] as int?;
     } finally {
-      db.dispose();
+      db.close();
     }
     final format = (meta['format'] ?? '').toLowerCase();
     if (format == 'pbf' || format == 'mvt') {

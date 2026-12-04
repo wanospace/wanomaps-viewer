@@ -5,7 +5,7 @@ library;
 import 'dart:typed_data';
 
 import '../app/i18n.dart';
-import '../app/settings_screen.dart' show kAppVersion;
+import '../app/app_info.dart' show kAppVersion;
 import '../intel/connectors/chirps.dart';
 import '../intel/connectors/gov_maps.dart';
 import '../intel/connectors/landcover.dart';

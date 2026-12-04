@@ -15,9 +15,11 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import '../app/app_info.dart';
+
 import 'dataset.dart';
 
-const kIntelUserAgent = 'WanoMaps/0.15 (mobile GIS app; Flutter)';
+const kIntelUserAgent = kUserAgent;
 
 class CachedBody {
   const CachedBody(this.text, this.fetchedAt, {required this.fromCache, this.stale = false});

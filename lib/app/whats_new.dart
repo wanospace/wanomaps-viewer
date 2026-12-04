@@ -36,6 +36,10 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.15.2', 'Clear warning when a government map server fails', [
+    (NoteKind.improved, 'Government maps: when the server does not answer or refuses, the layer pill turns red with "no data", so an empty map is not read as "nothing here".'),
+    (NoteKind.improved, 'The app names itself with its real version to the data services.'),
+  ]),
   Release('0.15.1', 'PIPPIB period II, layer order, Google sign-in in the app', [
     (NoteKind.added, 'Draw a data layer below your own maps: in the layer details, switch on "Draw below my maps" to put it under your WMP layers and imported files (above PDF maps). Also on the exported map.'),
     (NoteKind.improved, 'PIPPIB now shows 2026 period II (Kepmen Kehutanan No. 9336 Tahun 2026), from the Ministry of Forestry geoportal.'),

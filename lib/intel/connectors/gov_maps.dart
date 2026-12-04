@@ -159,9 +159,69 @@ class GovConnector implements Connector {
     required bool Function() isCancelled,
     bool force = false,
     Map<String, String> options = const {},
-  }) async =>
-      LayerResult(status: FetchStatus.ok, tiles: layer.tilesFor(labels: options[layer.labelsKey] != 'off'));
+  }) async {
+    final tiles = layer.tilesFor(labels: options[layer.labelsKey] != 'off');
+    // The map draws the tiles itself and shows nothing when the server fails. Ask the server for one
+    // small map image first, so a failure reads "no data", never as an empty (safe-looking) area.
+    final problem = await probeGovTiles(tiles, area, force: force);
+    if (problem == null) return LayerResult(status: FetchStatus.ok, tiles: tiles, fetchedAt: DateTime.now());
+    // keep the tiles: the server may answer again for the next tiles
+    return LayerResult(status: FetchStatus.error, tiles: tiles, message: problem);
+  }
 }
+
+/// Reasons shown when a government map server fails (English keys, translated in the UI).
+const kGovOffline = 'No internet connection: only map tiles seen before are shown.';
+const kGovNoAnswer = 'The server did not answer: the map can be empty where this data exists.';
+const kGovRefused = 'The server refused the map request: the map can be empty where this data exists.';
+
+/// One HTTP GET of a probe image: (status code, content type). Replaceable in tests.
+Future<(int, String?)> Function(Uri) govProbeGet = (uri) async {
+  final req = await _client.getUrl(uri);
+  final res = await req.close().timeout(const Duration(seconds: 20));
+  await res.drain<void>();
+  return (res.statusCode, res.headers.contentType?.mimeType);
+};
+
+final _probeOk = <String, DateTime>{};
+const _probeOkFor = Duration(minutes: 10);
+
+/// Small Web Mercator box (about 5 km) at the centre of [area], in tile-template order.
+String probeBbox(AreaOfInterest area) {
+  const r = 6378137.0;
+  final lon = (area.west + area.east) / 2, lat = (area.south + area.north) / 2;
+  final x = lon * math.pi / 180 * r;
+  final y = r * math.log(math.tan(math.pi / 4 + lat * math.pi / 360));
+  const h = 2500.0;
+  return '${x - h},${y - h},${x + h},${y + h}';
+}
+
+/// Asks the server for one map image per part of [tiles]. Null when every part answers with an
+/// image; otherwise the reason to show. A server that answered recently is not asked again for
+/// 10 minutes unless [force].
+Future<String?> probeGovTiles(String tiles, AreaOfInterest area, {bool force = false}) async {
+  final bbox = probeBbox(area);
+  for (final t in tiles.split('\n')) {
+    final seen = _probeOk[t];
+    if (!force && seen != null && DateTime.now().difference(seen) < _probeOkFor) continue;
+    final (int, String?) answer;
+    try {
+      answer = await govProbeGet(Uri.parse(t.replaceAll('{bbox-epsg-3857}', bbox)));
+    } on SocketException {
+      return kGovOffline;
+    } on Object {
+      return kGovNoAnswer; // timeout, TLS, broken answer
+    }
+    final (status, type) = answer;
+    // ArcGIS and GeoServer report errors as JSON / XML / HTML, sometimes with HTTP 200
+    if (status != 200 || type == null || !type.startsWith('image/')) return kGovRefused;
+    _probeOk[t] = DateTime.now();
+  }
+  return null;
+}
+
+/// Forgets which servers answered (tests).
+void resetGovProbes() => _probeOk.clear();
 
 String _polySld(String layer, String field, List<(String, String, String)> rules, {String? elseFill, String? label, String labelColor = '#222222'}) {
   String sym(String fill, String stroke) => '<PolygonSymbolizer><Fill><CssParameter name="fill">$fill</CssParameter>'

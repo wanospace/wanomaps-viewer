@@ -99,6 +99,7 @@ void main() {
   test('owner\'s real Builder package (local only, never committed)', () async {
     final r = await importWmp(real!, library.path, progress: (f, s) {});
     for (final i in r.items) {
+      // ignore: avoid_print
       print('${i.status.name.padRight(7)} ${i.component}: ${i.message}');
     }
     expect(r.success, isTrue);

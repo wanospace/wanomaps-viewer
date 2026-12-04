@@ -1,5 +1,18 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.15.2 — Phase 01 audit fixes (R3, R15, R16)
+- **Government map failures are visible** (`probeGovTiles` in `gov_maps.dart`): before a government layer is shown,
+  the app asks each tile template once for a small image (~5 km box at the area centre). No image (HTTP error,
+  JSON/XML error with HTTP 200, timeout, no network) → `FetchStatus.error` with a reason; the tiles stay on the map
+  in case the server recovers, and the pill on the map turns red, "… · no data". A server that answered is not
+  asked again for 10 minutes unless refreshed. On the day of the check SIGAP (PBPH) answered HTTP 500 ("Cannot get a
+  connection, pool error") — exactly the case that used to look like an empty map.
+- **One User-Agent** with the real version (`lib/app/app_info.dart`: `kAppName`, `kAppVersion`, `kUserAgent`);
+  Nominatim/Valhalla said 0.11 before. A test keeps `kAppVersion` equal to the pubspec version.
+- Analyzer: small infos fixed (null-aware elements, braces, imports, `Database.close`); the remaining 30 are the
+  `material.dart` → `material_ui` deprecation (a library migration, left for a separate change).
+- CI pins Flutter 3.50.1.
+
 ## 0.15.1 — Oil palm permits and HGU paused
 - **Paused** (owner's decision, 2026-12-04): `plantation-permits` (oil palm permits cover only some regencies)
   and `hgu-palm` (PITTI HGU / oil palm cover, to be discussed). Both stay in `allGovLayers`; `kPausedGovLayers`

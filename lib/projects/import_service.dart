@@ -4,7 +4,7 @@
 ///   project.json            library summary + import report
 ///   manifest.json, styles.json
 ///   data/vectors.gpkg       extracted, checksum-verified (attributes, identify, search)
-///   display/<layer>.geojson display copies for the map (simplified when very detailed)
+///   `display/<layer>.geojson` display copies for the map (simplified when very detailed)
 ///   data/tiles/*.mbtiles    raster tilesets
 ///   documents/*, thumbnails/project.png
 /// The original .wmp file is never modified.

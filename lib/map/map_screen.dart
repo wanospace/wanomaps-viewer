@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -336,7 +335,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   Future<void> _pushLive() async {
     final r = ref.read(recorderProvider);
     final feat = r.track?.toFeature(r.points);
-    await _setSource(UserSource.live, featureCollection([if (feat != null) feat]));
+    await _setSource(UserSource.live, featureCollection([?feat]));
   }
 
   Future<void> _pushGps() async {
@@ -488,7 +487,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
             },
           {
             'type': 'Feature',
-            'properties': {if (h != null) 'heading': h},
+            'properties': {'heading': ?h},
             'geometry': {
               'type': 'Point',
               'coordinates': [lon, lat],
@@ -1085,12 +1084,14 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   Widget build(BuildContext context) {
     ref.listen(focusBoundsProvider, (_, next) {
       // after the tab switch has been laid out, so the camera fits the visible map
-      if (next != null && controller != null)
+      if (next != null && controller != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusPending() : null);
+      }
     });
     ref.listen(mapTargetProvider, (_, next) {
-      if (next != null && controller != null)
+      if (next != null && controller != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _consumeTarget() : null);
+      }
     });
     ref.listen(annotationsProvider, (_, _) => _pushAnnotations());
     ref.listen(visibleTracksProvider, (_, _) => _pushTracks());
@@ -1210,16 +1211,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                           if (intel.active.contains('landcover')) _landCoverPill(intel),
                           for (final g in govLayers)
                             if (intel.active.contains(g.def.id))
-                              StatusPill(
-                                icon: switch (g.def.category) {
-                                  DataCategory.geology => Icons.water_outlined,
-                                  DataCategory.flood => Icons.flood_outlined,
-                                  _ => Icons.assignment_outlined,
-                                },
-                                color: Color(g.legend.first.$2 | 0xFF000000),
-                                label: tr(g.theme),
-                                onTap: () => showDatasetDetails(context, g.def),
-                              ),
+                              _govPill(g, intel.resultOf(g.def.id), scheme),
                           ValueListenableBuilder<bool?>(
                             valueListenable: online,
                             builder: (_, v, _) => v == false
@@ -1468,6 +1460,26 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
           ? tr('Monthly rainfall · loading…')
           : trf('Monthly rainfall · {month}', {'month': monthLabel(t.year, t.month)}),
       onTap: () => showDatasetDetails(context, allDatasets.firstWhere((d) => d.id == 'chirps')),
+    );
+  }
+
+  /// Government map pill: red with "no data" when the server failed, so an empty map is not read
+  /// as "nothing here".
+  Widget _govPill(GovLayer g, LayerResult r, ColorScheme scheme) {
+    final failed = r.status == FetchStatus.error;
+    return StatusPill(
+      icon: switch (r.status) {
+        FetchStatus.loading => Icons.downloading,
+        FetchStatus.error => Icons.cloud_off,
+        _ => switch (g.def.category) {
+            DataCategory.geology => Icons.water_outlined,
+            DataCategory.flood => Icons.flood_outlined,
+            _ => Icons.assignment_outlined,
+          },
+      },
+      color: failed ? scheme.error : Color(g.legend.first.$2 | 0xFF000000),
+      label: failed ? trf('{name} · no data', {'name': tr(g.theme)}) : tr(g.theme),
+      onTap: () => showDatasetDetails(context, g.def),
     );
   }
 
@@ -1796,7 +1808,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
         UserSource.annotations: featureCollection(ref.read(annotationsProvider).map((a) => a.toFeature())),
         UserSource.tracks: featureCollection([
           for (final t in tracks.where((t) => visibleTracks.contains(t.id)))
-            if (t.toFeature() case final f?) f,
+            ?t.toFeature(),
         ]),
         kFireSource: featureCollection(fire),
       },

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'app_info.dart';
 import 'brand.dart';
 import 'whats_new.dart';
 
@@ -16,7 +17,6 @@ import '../projects/projects_screen.dart' show humanBytes;
 import 'settings.dart';
 import './i18n.dart';
 
-const kAppVersion = '0.15.1';
 
 final _storageProvider = FutureProvider.autoDispose<int>((ref) async {
   final docs = await getApplicationDocumentsDirectory();

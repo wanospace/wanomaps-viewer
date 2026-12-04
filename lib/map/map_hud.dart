@@ -23,7 +23,7 @@ class CompassButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<CameraState>(
         valueListenable: camera,
-        builder: (_, c, __) => MapRoundButton(
+        builder: (_, c, _) => MapRoundButton(
           active: headingUp,
           tooltip: headingUp
               ? tr('Map turns with the phone (tap for north up)')
@@ -80,7 +80,7 @@ class ScaleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<CameraState>(
         valueListenable: camera,
-        builder: (context, c, __) {
+        builder: (context, c, _) {
           final mpp = metersPerPixel(c.lat, c.zoom);
           if (!mpp.isFinite || mpp <= 0) return const SizedBox.shrink();
           final (m, px) = niceLength(mpp);

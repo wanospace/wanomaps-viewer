@@ -400,4 +400,11 @@ const kIndonesianData = <String, String>{
   'PIPPIB period II, layer order, Google sign-in in the app': 'PIPPIB periode II, urutan layer, masuk Google di dalam aplikasi',
   'Google sign-in uses the phone\'s own Google account sheet instead of a browser page.': 'Masuk dengan Google memakai pilihan akun Google bawaan ponsel, tanpa membuka browser.',
   'Oil palm permits and HGU / oil palm cover are paused for now.': 'Layer izin kelapa sawit dan HGU / tutupan sawit dinonaktifkan sementara.',
+  'No internet connection: only map tiles seen before are shown.': 'Tidak ada koneksi internet: hanya ubin peta yang pernah dibuka yang tampil.',
+  'The server did not answer: the map can be empty where this data exists.': 'Server tidak menjawab: peta bisa kosong di tempat yang sebenarnya ada datanya.',
+  'The server refused the map request: the map can be empty where this data exists.': 'Server menolak permintaan peta: peta bisa kosong di tempat yang sebenarnya ada datanya.',
+  '{name} · no data': '{name} · tidak ada data',
+  'Clear warning when a government map server fails': 'Peringatan jelas saat server peta pemerintah gagal',
+  'Government maps: when the server does not answer or refuses, the layer pill turns red with "no data", so an empty map is not read as "nothing here".': 'Peta pemerintah: saat server tidak menjawab atau menolak, label layer berubah merah dengan "tidak ada data", agar peta kosong tidak dibaca sebagai "tidak ada apa-apa di sini".',
+  'The app names itself with its real version to the data services.': 'Aplikasi kini menyebut versi aslinya ke layanan data.',
 };
