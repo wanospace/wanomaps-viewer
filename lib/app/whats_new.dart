@@ -36,6 +36,9 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.16.3', 'Signed with the WanoMaps release key', [
+    (NoteKind.improved, 'First version signed with the official WanoMaps key. Older test versions must be uninstalled once (export your markers and tracks first); later updates install normally.'),
+  ]),
   Release('0.16.2', 'Clearer data status and sign-out', [
     (NoteKind.fixed, 'Land cover now says "no data" when its server does not answer, instead of showing an empty map.'),
     (NoteKind.fixed, 'Signing out without internet no longer shows an error; you are signed out on this phone.'),

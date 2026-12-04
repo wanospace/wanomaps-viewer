@@ -2,6 +2,19 @@
 
 **For the owner.** Every step with passwords is done by you alone. Never paste a password or the keystore into a chat, an issue, an email or a cloud drive that others can open.
 
+## Status (4 December 2026)
+
+The owner created the release keystore and `android/key.properties` on the build PC. Version 0.16.3 is the first release-signed APK.
+
+Release certificate fingerprints. These are public values: they go into Google Cloud and Play Console, never the keystore or its password.
+- SHA-1: `BA:C2:86:FE:AF:E1:A7:1F:C9:40:2B:1D:52:68:33:D4:42:D8:B4:0E`
+- SHA-256: `1A:7E:8F:9F:E0:E0:8E:7A:03:83:76:3F:ED:79:33:45:46:F2:24:6D:37:DC:DF:5F:53:26:6E:7E:17:05:4E:9E`
+
+Checked on the emulator:
+- Installing 0.16.3 over the debug-signed 0.16.2 is refused (`INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match`), as expected.
+- After uninstalling, 0.16.3 installs and starts.
+- Installing the same release-signed APK again as an update succeeds.
+
 ## Why this matters
 
 Android identifies an app by its package name **and** its signing key.

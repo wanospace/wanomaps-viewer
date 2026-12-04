@@ -60,3 +60,14 @@ Checks:
 - 136 tests pass.
 - Emulator: installs over 0.16.1; version 0.16.2; no crash; the privacy text is in Indonesian without Google.
 - Phone checks: none yet.
+
+## 0.16.3 — first release-signed APK
+
+Same app as 0.16.2, now signed with the owner's release key (Task A completed end to end).
+
+Checks:
+- 136 tests pass.
+- `apksigner` shows the owner's certificate, not `Android Debug`.
+- On the emulator: the update over 0.16.2 is refused (signature mismatch, expected); a fresh install runs; an update with the same key installs.
+
+Testers: export markers and tracks, uninstall the old WanoMaps, then install 0.16.3. This happens once.
