@@ -79,6 +79,7 @@ PrintSheet composeSheet({
   required IntelState intel,
   required String attribution,
   required DateTime now,
+  Uint8List? logo,
 }) {
   final scale = scaleText(scaleDenominator(extent, layout.map.w));
   final paper = paperText(layout);
@@ -204,5 +205,6 @@ PrintSheet composeSheet({
     scaleLabel: tr('Scale'),
     note: trf('Print at 100% on {paper}; the scale is true along the centre line of the map. Coordinates embedded (GeoPDF).', {'paper': paper}),
     credits: '$attribution · ${tr('Map engine')}: MapLibre Native',
+    logo: logo,
   );
 }

@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../geo/elevation.dart';
 import '../geo/geodesy.dart';
 import '../map/map_target.dart';
 import '../userdata/annotation.dart';
 import '../userdata/export_ui.dart';
 import '../userdata/providers.dart';
 import '../userdata/track.dart';
+import 'elevation_sheet.dart';
 import 'location.dart';
 import 'recorder.dart';
 import '../app/i18n.dart';
@@ -227,6 +229,14 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
                   stat('Max speed', formatSpeed(stats.maxSpeed)),
                   stat('Points', '${rec.points.length}${rec.rejected > 0 ? ' (+${rec.rejected} skipped)' : ''}'),
                 ]),
+                if (Climb(rec.points.map((p) => p.alt), threshold: 5) case final c when c.hasData) ...[
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    stat(tr('Elevation (GPS)'), rec.points.last.alt == null ? '—' : '${rec.points.last.alt!.round()} m'),
+                    stat(tr('Climb (GPS)'), '↑ ${c.ascent.round()} m'),
+                    stat(tr('Descent (GPS)'), '↓ ${c.descent.round()} m'),
+                  ]),
+                ],
               ],
               const SizedBox(height: 12),
               Wrap(spacing: 8, runSpacing: 8, children: [
@@ -271,6 +281,8 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
                   switch (v) {
                     case 'map':
                       _showOnMap(trk);
+                    case 'elevation':
+                      showElevationSheet(context, trk);
                     case 'rename':
                       _rename(trk);
                     case 'export':
@@ -281,6 +293,7 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'map', child: Text(tr('Show on map'))),
+                  PopupMenuItem(value: 'elevation', child: Text(tr('Elevation profile'))),
                   PopupMenuItem(value: 'rename', child: Text(tr('Rename'))),
                   PopupMenuItem(value: 'export', child: Text(tr('Export (GPX, KML, KMZ, GeoJSON)'))),
                   PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),

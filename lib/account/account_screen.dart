@@ -8,12 +8,17 @@ import '../app/i18n.dart';
 import 'account.dart';
 
 /// What membership adds; shown on the sign-in page and in the members-only prompt.
-const kMemberBenefits = [
-  (Icons.folder_copy_outlined, 'More than 2 PDF maps and WMP projects'),
-  (Icons.local_fire_department_outlined, 'Fire detections (NASA FIRMS)'),
-  (Icons.terrain_outlined, 'Topographic map'),
-  (Icons.workspace_premium_outlined, 'New member features as they come'),
-];
+const kMemberBenefits = kMemberLimits
+    ? [
+        (Icons.folder_copy_outlined, 'More than 2 PDF maps and WMP projects'),
+        (Icons.local_fire_department_outlined, 'Fire detections (NASA FIRMS)'),
+        (Icons.terrain_outlined, 'Topographic map'),
+        (Icons.workspace_premium_outlined, 'New member features as they come'),
+      ]
+    : [
+        (Icons.mark_email_unread_outlined, 'Emails about new versions and features (coming soon; you can opt out)'),
+        (Icons.workspace_premium_outlined, 'New member features as they come'),
+      ];
 
 /// Asks a guest to sign up. Returns true when they are a member afterwards.
 Future<bool> requireMember(BuildContext context, WidgetRef ref, String reason) async {
@@ -135,9 +140,9 @@ class _SignInState extends ConsumerState<_SignIn> {
     return AbsorbPointer(
       absorbing: _busy,
       child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-        Text(tr('Become a member — free'), style: t.headlineSmall),
+        Text(tr(kMemberLimits ? 'Become a member — free' : 'Sign in — optional and free'), style: t.headlineSmall),
         const SizedBox(height: 8),
-        Text(tr('Everything else in WanoMaps works without an account. Members also get:'), style: t.bodyMedium),
+        Text(tr(kMemberLimits ? 'Everything else in WanoMaps works without an account. Members also get:' : 'Every feature of WanoMaps works without an account. With an account you get:'), style: t.bodyMedium),
         const SizedBox(height: 8),
         for (final (icon, text) in kMemberBenefits)
           ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(icon, color: cs.primary), title: Text(tr(text))),

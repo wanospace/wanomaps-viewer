@@ -98,6 +98,9 @@ final rasterOverlays = <(String id, int maxZoom, String attribution)>[
 /// Lowest zoom at which a raster overlay is requested (some services draw nothing below it).
 int rasterMinZoom(String id) => govLayer(id)?.minZoom ?? 0;
 
+/// Tile size of a raster overlay (government maps use larger tiles).
+int rasterTileSize(String id) => govLayer(id) != null ? kGovTileSize : 256;
+
 /// Not map layers: values for one place, opened from the catalogue.
 const pointDatasets = [weatherDataset];
 

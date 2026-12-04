@@ -147,9 +147,11 @@ String _trim(double v) => v == v.roundToDouble() ? v.round().toString() : v.toSt
 
 /// Graticule spacing in degrees giving about [target] lines across [span] degrees.
 double gridInterval(double span, {int target = 5}) {
+  // round degree-minute-second intervals, so every grid line has a whole DMS value
   const steps = [
-    0.0005, 0.001, 0.002, 0.0025, 0.005, 0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.25, 0.5, //
-    1.0, 2.0, 2.5, 5.0, 10.0, 15.0, 20.0, 30.0,
+    1 / 3600, 2 / 3600, 5 / 3600, 10 / 3600, 15 / 3600, 30 / 3600, //
+    1 / 60, 2 / 60, 5 / 60, 10 / 60, 15 / 60, 30 / 60, //
+    1.0, 2.0, 5.0, 10.0, 15.0, 20.0, 30.0,
   ];
   for (final s in steps) {
     if (span / s <= target) return s;
@@ -167,13 +169,13 @@ List<double> gridValues(double min, double max, double step) {
 }
 
 /// "117.25°E", "0.5°S" with as many decimals as the grid step needs.
+/// Full degrees, minutes and seconds: 117°15'00"E.
 String degreeLabel(double v, {required bool lat, required double step}) {
-  var decimals = 0;
-  while (decimals < 5 && ((step * math.pow(10, decimals)) - (step * math.pow(10, decimals)).round()).abs() > 1e-9) {
-    decimals++;
-  }
+  final total = (v.abs() * 3600).round();
+  final d = total ~/ 3600, m = (total % 3600) ~/ 60, s = total % 60;
+  String two(int x) => x.toString().padLeft(2, '0');
   final hemi = lat ? (v < 0 ? 'S' : (v > 0 ? 'N' : '')) : (v < 0 ? 'W' : (v > 0 ? 'E' : ''));
-  return '${v.abs().toStringAsFixed(decimals)}°$hemi';
+  return "$d°${two(m)}'${two(s)}\"$hemi";
 }
 
 /// Snapshot size in logical pixels and the camera zoom that makes the printed frame show the

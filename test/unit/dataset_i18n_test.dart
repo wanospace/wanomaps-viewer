@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wanomaps_viewer/app/i18n_id.dart';
+import 'package:wanomaps_viewer/app/whats_new.dart';
 import 'package:wanomaps_viewer/intel/catalog.dart';
 import 'package:wanomaps_viewer/intel/connectors/gov_maps.dart';
 import 'package:wanomaps_viewer/intel/connectors/landcover.dart';
@@ -20,6 +21,9 @@ void main() {
       for (final g in govLayers) ...[g.attribution, g.theme, for (final (l, _) in g.legend) l, ...g.fields.values],
       for (final (n, _) in kLandCoverLegend) n,
       ...kLandCoverMeaning.values,
+      kTagline, kAppSummary, ...kFeatures,
+      for (final k in NoteKind.values) k.label,
+      for (final r in kReleases) ...[r.title, for (final (_, n) in r.notes) n],
     }..removeWhere((t) => t.trim().isEmpty);
     final missing = [for (final t in texts) if (!kIndonesian.containsKey(t)) t];
     final out = Platform.environment['WANOMAPS_I18N_OUT'];

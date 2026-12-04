@@ -9,18 +9,20 @@ library;
 import 'dart:convert';
 
 class PrintRaster {
-  const PrintRaster.tiles(this.id, String this.tiles, {this.maxZoom = 22, this.opacity = 1})
+  const PrintRaster.tiles(this.id, String this.tiles, {this.maxZoom = 22, this.opacity = 1, this.tileSize = 256})
       : imageUrl = null,
         corners = null;
   const PrintRaster.image(this.id, String this.imageUrl, List<List<double>> this.corners, {this.opacity = 1})
       : tiles = null,
-        maxZoom = 22;
+        maxZoom = 22,
+        tileSize = 256;
   final String id;
   final String? tiles; // XYZ / bbox template
   final int maxZoom;
   final String? imageUrl; // file:// picture
   final List<List<double>>? corners; // [lon, lat] top-left, top-right, bottom-right, bottom-left
   final double opacity;
+  final int tileSize;
 }
 
 const _dropPrefixes = ['u-sel', 'u-tool', 'u-gps', 'u-route', 'u-live'];
@@ -75,7 +77,7 @@ Map<String, Object?> printStyle(
   for (final r in rasters) {
     final src = 'print-${r.id}';
     sources[src] = r.tiles != null
-        ? {'type': 'raster', 'tiles': [r.tiles], 'tileSize': 256, 'maxzoom': r.maxZoom}
+        ? {'type': 'raster', 'tiles': [r.tiles], 'tileSize': r.tileSize, 'maxzoom': r.maxZoom}
         : {'type': 'image', 'url': r.imageUrl, 'coordinates': r.corners};
     layers.insert(at++, {
       'id': src,

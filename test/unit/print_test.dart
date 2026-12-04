@@ -52,9 +52,11 @@ void main() {
     test('grid values and labels', () {
       expect(gridInterval(1.2), 0.25);
       expect(gridValues(116.9, 117.6, 0.25), [117.0, 117.25, 117.5]);
-      expect(degreeLabel(117.25, lat: false, step: 0.25), '117.25°E');
-      expect(degreeLabel(-0.5, lat: true, step: 0.5), '0.5°S');
-      expect(degreeLabel(110, lat: false, step: 5), '110°E');
+      expect(degreeLabel(117.25, lat: false, step: 0.25), "117°15'00\"E");
+      expect(degreeLabel(-0.5, lat: true, step: 0.5), "0°30'00\"S");
+      expect(degreeLabel(110, lat: false, step: 5), "110°00'00\"E");
+      expect(degreeLabel(117 + 5 / 60 + 30 / 3600, lat: false, step: 30 / 3600), "117°05'30\"E");
+      expect(gridInterval(0.15), 2 / 60); // 9 arc-minutes across → every 2'
     });
 
     test('snapshot plan keeps the on-screen width', () {
@@ -106,6 +108,7 @@ void main() {
         scaleLabel: 'Scale',
         note: 'Print at 100%',
         credits: '© OpenStreetMap contributors',
+        logo: File('assets/brand/mark_gold.png').readAsBytesSync(),
       ));
       final text = String.fromCharCodes(bytes);
       expect(text, startsWith('%PDF'));

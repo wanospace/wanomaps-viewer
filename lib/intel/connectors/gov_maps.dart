@@ -16,6 +16,9 @@ const kSigapWms = 'https://sigap.kehutanan.go.id/sigap-forge-2026/geoserver/ows'
 
 enum GovService { arcgis, wms }
 
+/// Pixel size of a government map tile (MapLibre tileSize and requested image size).
+const kGovTileSize = 512;
+
 class GovLayer {
   const GovLayer({
     required this.def,
@@ -27,6 +30,9 @@ class GovLayer {
     required this.attribution,
     required this.theme,
     this.sld,
+    this.sldLabels,
+    this.dynamic,
+    this.labelField,
     this.minZoom = 0,
     this.outline = false,
   });
@@ -36,6 +42,10 @@ class GovLayer {
   final String url; // MapServer URL, or the WMS endpoint
   final String layers; // ArcGIS layer ids "16" / "27,50", or WMS layer name
   final String? sld; // WMS: style sent with the request (the service's default style is unusable)
+  final String? sldLabels; // WMS: the same style with company names drawn by the server
+  /// ArcGIS: `dynamicLayers` JSON drawn by the server, without / with company names.
+  final String Function(bool labels)? dynamic;
+  final String? labelField; // attribute shown as a label on the map (company name); null: no labels
   final List<(String, int)> legend; // class label, ARGB
   final bool outline; // legend draws outlines (boundaries without fill)
   final Map<String, String> fields; // attribute → label, in the order shown on tap
@@ -45,14 +55,28 @@ class GovLayer {
 
   String get id => def.id;
 
-  /// MapLibre raster tile template ({bbox-epsg-3857} is filled in by the map).
-  String get tiles => switch (service) {
-        GovService.arcgis => '$url/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256'
-            '&layers=show:$layers&format=png32&transparent=true&f=image',
-        GovService.wms => '$url?service=WMS&version=1.1.1&request=GetMap&layers=$layers&styles=&srs=EPSG:3857'
-            '&bbox={bbox-epsg-3857}&width=256&height=256&format=image/png&transparent=true'
-            '${sld == null ? '' : '&SLD_BODY=${Uri.encodeQueryComponent(sld!)}'}',
-      };
+  /// Option key for showing company names on the map.
+  String get labelsKey => '$id.labels';
+
+  /// MapLibre raster tile template ({bbox-epsg-3857} is filled in by the map). Tiles are 512 px
+  /// (see [kGovTileSize]): fewer requests to slow servers and fewer labels near tile edges.
+  String get tiles => tilesFor(labels: false);
+
+  String tilesFor({required bool labels}) {
+    final withLabels = labels && labelField != null;
+    const px = kGovTileSize;
+    switch (service) {
+      case GovService.arcgis:
+        final dyn = dynamic;
+        return '$url/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=$px,$px&format=png32&transparent=true&f=image'
+            '${dyn == null ? '&layers=show:$layers' : '&dynamicLayers=${Uri.encodeQueryComponent(dyn(withLabels))}'}';
+      case GovService.wms:
+        final style = withLabels ? (sldLabels ?? sld) : sld;
+        return '$url?service=WMS&version=1.1.1&request=GetMap&layers=$layers&styles=&srs=EPSG:3857'
+            '&bbox={bbox-epsg-3857}&width=$px&height=$px&format=image/png&transparent=true'
+            '${style == null ? '' : '&SLD_BODY=${Uri.encodeQueryComponent(style)}'}';
+    }
+  }
 
   /// Request for the features under [lon], [lat] at map zoom [zoom] (a few pixels of tolerance).
   Uri identifyUri(double lon, double lat, double zoom) {
@@ -131,10 +155,10 @@ class GovConnector implements Connector {
     bool force = false,
     Map<String, String> options = const {},
   }) async =>
-      LayerResult(status: FetchStatus.ok, tiles: layer.tiles);
+      LayerResult(status: FetchStatus.ok, tiles: layer.tilesFor(labels: options[layer.labelsKey] != 'off'));
 }
 
-String _polySld(String layer, String field, List<(String, String, String)> rules, {String? elseFill}) {
+String _polySld(String layer, String field, List<(String, String, String)> rules, {String? elseFill, String? label, String labelColor = '#222222'}) {
   String sym(String fill, String stroke) => '<PolygonSymbolizer><Fill><CssParameter name="fill">$fill</CssParameter>'
       '<CssParameter name="fill-opacity">0.5</CssParameter></Fill><Stroke><CssParameter name="stroke">$stroke</CssParameter>'
       '<CssParameter name="stroke-width">0.8</CssParameter></Stroke></PolygonSymbolizer>';
@@ -145,9 +169,77 @@ String _polySld(String layer, String field, List<(String, String, String)> rules
         '</ogc:PropertyName><ogc:Literal>$like</ogc:Literal></ogc:PropertyIsLike></ogc:Filter>${sym(fill, stroke)}</Rule>');
   }
   if (elseFill != null) b.write('<Rule><ElseFilter/>${sym(elseFill, '#555555')}</Rule>');
-  b.write('</FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>');
+  b.write('</FeatureTypeStyle>');
+  if (label != null) {
+    // A second pass so names are drawn above every polygon. GeoServer leaves out a name that
+    // would be cut by the tile edge.
+    b.write('<FeatureTypeStyle><Rule><TextSymbolizer><Label><ogc:PropertyName>$label</ogc:PropertyName></Label>'
+        '<Font><CssParameter name="font-family">SansSerif</CssParameter><CssParameter name="font-size">10</CssParameter>'
+        '<CssParameter name="font-weight">bold</CssParameter></Font><LabelPlacement><PointPlacement><AnchorPoint>'
+        '<AnchorPointX>0.5</AnchorPointX><AnchorPointY>0.5</AnchorPointY></AnchorPoint></PointPlacement></LabelPlacement>'
+        '<Halo><Radius>1.5</Radius><Fill><CssParameter name="fill">#FFFFFF</CssParameter></Fill></Halo>'
+        '<Fill><CssParameter name="fill">$labelColor</CssParameter></Fill><VendorOption name="autoWrap">110</VendorOption>'
+        '<VendorOption name="maxDisplacement">60</VendorOption><VendorOption name="goodnessOfFit">0.3</VendorOption>'
+        '</TextSymbolizer></Rule></FeatureTypeStyle>');
+  }
+  b.write('</UserStyle></NamedLayer></StyledLayerDescriptor>');
   return b.toString();
 }
+
+List<int> _rgba(int argb, [int alpha = 255]) => [(argb >> 16) & 255, (argb >> 8) & 255, argb & 255, alpha];
+
+/// ArcGIS `dynamicLayers`: the server draws [ids] with our own symbols, and with [labelField] as a
+/// label when [labels] is true.
+String _arcDynamic(List<(List<int> ids, Map<String, Object?> symbol)> groups,
+    {required bool labels, String? labelField, int labelColor = 0xFF222222}) {
+  final out = <Map<String, Object?>>[];
+  for (final (ids, symbol) in groups) {
+    for (final id in ids) {
+      out.add({
+        'id': id,
+        'source': {'type': 'mapLayer', 'mapLayerId': id},
+        'drawingInfo': {
+          'renderer': {'type': 'simple', 'symbol': symbol},
+          'showLabels': labels && labelField != null,
+          if (labels && labelField != null)
+            'labelingInfo': [
+              {
+                'labelExpression': '[$labelField]',
+                'labelPlacement': 'esriServerPolygonPlacementAlwaysHorizontal',
+                'useCodedValues': false,
+                'symbol': {
+                  'type': 'esriTS',
+                  'color': _rgba(labelColor),
+                  'haloSize': 1.5,
+                  'haloColor': [255, 255, 255, 230],
+                  'font': {'family': 'Arial', 'size': 8, 'weight': 'bold'},
+                },
+              },
+            ],
+        },
+      });
+    }
+  }
+  return jsonEncode(out);
+}
+
+Map<String, Object?> _outline(int argb, double width) => {
+      'type': 'esriSFS',
+      'style': 'esriSFSNull',
+      'outline': {'type': 'esriSLS', 'style': 'esriSLSSolid', 'color': _rgba(argb), 'width': width},
+    };
+
+Map<String, Object?> _fill(int argb, int outlineArgb) => {
+      'type': 'esriSFS',
+      'style': 'esriSFSSolid',
+      'color': _rgba(argb, 115),
+      'outline': {'type': 'esriSLS', 'style': 'esriSLSSolid', 'color': _rgba(outlineArgb), 'width': 0.8},
+    };
+
+const _pbphRules = [
+  ('*HT*', '#7CB342', '#33691E'),
+  ('*HA*', '#1E88E5', '#0D47A1'),
+];
 
 const _satuPetaLicence = 'Public government data (Kebijakan Satu Peta, BIG); cite the source. Not a legal document.';
 const _sigapLicence = 'Public government data (KLHK SIGAP); cite the source. Not a legal document.';
@@ -246,81 +338,43 @@ final govLayers = <GovLayer>[
   ),
   GovLayer(
     def: const DatasetDef(
-      id: 'flood-prone',
-      name: 'Flood-prone areas (1:50,000)',
-      category: DataCategory.flood,
-      kind: DataKind.model,
-      type: DataType.polygons,
-      description: 'Areas mapped as prone to river floods, coastal floods or flash floods, from the national flood '
-          'hazard map. It shows where floods are likely from the landscape — not a flood happening now.',
-      provider: 'BIG Satu Peta (Peta Rawan Banjir skala 1:50.000)',
-      license: _satuPetaLicence,
-      coverage: 'Indonesia, where mapped',
-      resolution: '1:50,000',
-      period: 'Year of mapping shown on tap',
-      updateFrequency: 'Irregular',
-      limitations: [
-        'A hazard map (susceptibility), not an observed or forecast flood.',
-        'Not every area is mapped: no colour can mean "not mapped", not "safe".',
-        'The government server can be slow; tiles may take a few seconds.',
-      ],
-      sourceUrl: 'https://tanahair.indonesia.go.id',
-    ),
-    service: GovService.arcgis,
-    url: '$kSatuPeta/SUMBER_DAYA_ALAM_DAN_LINGKUNGAN/MapServer',
-    layers: '58',
-    legend: const [
-      ('River flood', 0xFFFFFF73),
-      ('Coastal flood', 0xFFFFD37F),
-      ('Flash flood', 0xFFF57A7A),
-      ('Not prone (mapped)', 0xFFB2B2B2),
-    ],
-    fields: const {
-      'bentanglhn': 'Flood type',
-      'kelas_rawan': 'Hazard class',
-      'r_banjir': 'Flood hazard',
-      'tahun': 'Year',
-    },
-    attribution: 'Flood-prone areas: BIG Satu Peta',
-    theme: 'Flood-Prone Areas',
-  ),
-  GovLayer(
-    def: const DatasetDef(
       id: 'pippib',
-      name: 'PIPPIB 2026 period II (no new permits)',
+      name: 'PIPPIB 2026 period I, revision (no new permits)',
       category: DataCategory.permits,
       kind: DataKind.reference,
       type: DataType.polygons,
       description: 'The Indicative Map for the Suspension of New Permits (PIPPIB): primary natural forest, peatland and '
-          'conservation/protection forest where no new permits are issued. Newest period from KLHK SIGAP. Zoom in to see it.',
-      provider: 'Kementerian Kehutanan / KLHK via SIGAP (pippib_2026_ii)',
+          'conservation/protection forest where no new permits are issued. From KLHK SIGAP.',
+      provider: 'Kementerian Kehutanan / KLHK via SIGAP (pippib_2026_i_250k_rev)',
       license: _sigapLicence,
       coverage: 'Indonesia',
       resolution: '1:250,000',
-      period: '2026 period II (Kepmen No. 9336 Tahun 2026)',
+      period: '2026 period I, revision (Kepmen Kehutanan No. 2438 Tahun 2026)',
       updateFrequency: 'Twice a year (new period)',
       limitations: [
         'Indicative map at 1:250,000 — boundaries are approximate; the decree and its attachments are the legal reference.',
-        'Drawn from zoom level 8 (the service does not draw the whole country at once).',
+        'Period II of 2026 is listed on SIGAP but its map service draws almost nothing yet; the app shows the newest '
+            'period that draws and will switch once period II does.',
+        'Drawn from zoom level 5.',
       ],
       sourceUrl: 'https://sigap.kehutanan.go.id',
     ),
     service: GovService.wms,
     url: kSigapWms,
-    layers: 'pippib_2026_ii_ar_250k',
-    sld: _polySld('pippib_2026_ii_ar_250k', 'pippib', [
+    layers: 'pippib_2026_i_250k_rev',
+    sld: _polySld('pippib_2026_i_250k_rev', 'pippib', [
       ('*GAMBUT*', '#E17F7F', '#B23B3B'),
       ('*PRIMER*', '#2E7D32', '#1B5E20'),
       ('*KAWASAN*', '#00A884', '#00695C'),
     ], elseFill: '#9E9E9E'),
-    minZoom: 8,
+    minZoom: 5,
     legend: const [
       ('Peatland', 0xFFE17F7F),
       ('Primary natural forest', 0xFF2E7D32),
       ('Conservation and protection forest', 0xFF00A884),
     ],
     fields: const {'pippib': 'Category', 'remark': 'Legal basis'},
-    attribution: 'PIPPIB 2026-II: KLHK SIGAP',
+    attribution: 'PIPPIB 2026-I rev.: KLHK SIGAP',
     theme: 'PIPPIB',
   ),
   GovLayer(
@@ -349,10 +403,9 @@ final govLayers = <GovLayer>[
     service: GovService.wms,
     url: kSigapWms,
     layers: 'pbph_ar_50k_0924',
-    sld: _polySld('pbph_ar_50k_0924', 'sk_awal', [
-      ('*HT*', '#7CB342', '#33691E'),
-      ('*HA*', '#1E88E5', '#0D47A1'),
-    ], elseFill: '#FB8C00'),
+    sld: _polySld('pbph_ar_50k_0924', 'sk_awal', _pbphRules, elseFill: '#FB8C00'),
+    sldLabels: _polySld('pbph_ar_50k_0924', 'sk_awal', _pbphRules, elseFill: '#FB8C00', label: 'namobj', labelColor: '#1B3A0B'),
+    labelField: 'namobj',
     minZoom: 8,
     legend: const [
       ('Plantation forest (HTI)', 0xFF7CB342),
@@ -395,6 +448,8 @@ final govLayers = <GovLayer>[
     service: GovService.arcgis,
     url: '$kSatuPeta/PERIZINAN_DAN_PERTANAHAN/MapServer',
     layers: '4',
+    dynamic: (labels) => _arcDynamic([([4], _outline(0xFFA900E6, 1.5))], labels: labels, labelField: 'nmoprt', labelColor: 0xFF3C005A),
+    labelField: 'nmoprt',
     outline: true,
     legend: const [('Mining permit boundary', 0xFFA900E6)],
     fields: const {
@@ -437,6 +492,11 @@ final govLayers = <GovLayer>[
     service: GovService.arcgis,
     url: '$kSatuPeta/PERIZINAN_DAN_PERTANAHAN/MapServer',
     layers: '26',
+    dynamic: (labels) => _arcDynamic([
+      ([for (var i = 28; i <= 49; i++) i], _fill(0xFF734C00, 0xFF4E3400)),
+      ([for (var i = 51; i <= 57; i++) i], _fill(0xFFFFAA00, 0xFFB37400)),
+    ], labels: labels, labelField: 'nama_prsh', labelColor: 0xFF4E2A00),
+    labelField: 'nama_prsh',
     legend: const [
       ('Location permit (izin lokasi)', 0xFF734C00),
       ('Business permit (IUP-B)', 0xFFFFAA00),

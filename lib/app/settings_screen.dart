@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'brand.dart';
+import 'whats_new.dart';
+
 import '../account/account.dart';
 import '../account/account_screen.dart';
 import '../gps/location.dart';
@@ -13,7 +16,7 @@ import '../projects/projects_screen.dart' show humanBytes;
 import 'settings.dart';
 import './i18n.dart';
 
-const kAppVersion = '0.13.0';
+const kAppVersion = '0.14.0';
 
 final _storageProvider = FutureProvider.autoDispose<int>((ref) async {
   final docs = await getApplicationDocumentsDirectory();
@@ -64,14 +67,14 @@ class SettingsScreen extends ConsumerWidget {
           _Group(children: [
             _MenuTile(
               icon: acc.isMember ? Icons.workspace_premium : Icons.account_circle_outlined,
-              title: acc.isMember ? acc.displayName : tr('Sign in or become a member'),
+              title: acc.isMember ? acc.displayName : tr(kMemberLimits ? 'Sign in or become a member' : 'Sign in'),
               summary: acc.isMember
                   ? trf('Member · {email}', {'email': acc.email})
-                  : tr('Free · more PDF/WMP files, fire detections, topographic map'),
+                  : tr(kMemberLimits ? 'Free · more PDF/WMP files, fire detections, topographic map' : 'Optional · news and update emails'),
               onTap: () => open(const AccountScreen()),
             ),
           ]),
-        _Group(children: [
+        _Group(title: tr('General'), children: [
           _MenuTile(
             icon: Icons.palette_outlined,
             title: tr('Appearance'),
@@ -80,11 +83,27 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => open(const _AppearancePage()),
           ),
           _MenuTile(
+            icon: Icons.translate,
+            title: tr('Language'),
+            summary: s.language == 'id' ? 'Bahasa Indonesia' : 'English',
+            onTap: () => open(const _LanguagePage()),
+          ),
+        ]),
+        _Group(title: tr('Map'), children: [
+          _MenuTile(
             icon: Icons.handyman_outlined,
             title: tr('Map tools'),
             summary: trf('{on} of {all} on · Mark: {mark}', {'on': toolsOn, 'all': kAllTools.length, 'mark': tr(_markerLabel(s.markerSource)).toLowerCase()}),
             onTap: () => open(const _ToolsPage()),
           ),
+          _MenuTile(
+            icon: Icons.add_to_photos_outlined,
+            title: tr('Own basemap server'),
+            summary: s.customUrl.isEmpty ? tr('Add your company\'s tile server as a basemap') : trf('Own tile server: {name}', {'name': s.customName.isEmpty ? tr('set') : s.customName}),
+            onTap: () => open(const _AdvancedPage()),
+          ),
+        ]),
+        _Group(title: tr('Phone'), children: [
           _MenuTile(
             icon: Icons.battery_saver_outlined,
             title: tr('Battery & data'),
@@ -92,44 +111,30 @@ class SettingsScreen extends ConsumerWidget {
                 '${tr(s.onlineServices ? 'online search & routing on' : 'online search & routing off')}',
             onTap: () => open(const _BatteryPage()),
           ),
-        ]),
-        _Group(children: [
+          _MenuTile(
+            icon: Icons.sd_storage_outlined,
+            title: tr('Storage'),
+            summary: storage == null ? tr('Calculating…') : trf('{size} of projects and files', {'size': humanBytes(storage)}),
+            onTap: () => open(const _StoragePage()),
+          ),
           _MenuTile(
             icon: Icons.shield_outlined,
             title: tr('Privacy & security'),
-            summary: switch (perm) {
+            summary: tr(switch (perm) {
               LocationPermission.always || LocationPermission.whileInUse =>
                 accountsAvailable ? 'Location allowed · account optional, no tracking' : 'Location allowed · no tracking',
               LocationPermission.denied || LocationPermission.deniedForever =>
                 accountsAvailable ? 'Location not allowed · account optional, no tracking' : 'Location not allowed · no tracking',
               _ => accountsAvailable ? 'Account optional, no tracking' : 'No account, no tracking',
-            },
+            }),
             onTap: () => open(const _PrivacyPage()),
-          ),
-          _MenuTile(
-            icon: Icons.translate,
-            title: tr('Language'),
-            summary: s.language == 'id' ? 'Bahasa Indonesia' : 'English',
-            onTap: () => open(const _LanguagePage()),
           ),
         ]),
         _Group(children: [
           _MenuTile(
-            icon: Icons.sd_storage_outlined,
-            title: tr('Storage'),
-            summary: storage == null ? 'Calculating…' : trf('{size} of projects and files', {'size': humanBytes(storage)}),
-            onTap: () => open(const _StoragePage()),
-          ),
-          _MenuTile(
-            icon: Icons.tune,
-            title: tr('Advanced'),
-            summary: s.customUrl.isEmpty ? 'Own tile server: not set' : trf('Own tile server: {name}', {'name': s.customName.isEmpty ? tr('set') : s.customName}),
-            onTap: () => open(const _AdvancedPage()),
-          ),
-          _MenuTile(
             icon: Icons.info_outline,
             title: tr('About'),
-            summary: trf('WanoMaps {v} · credits & licences', {'v': kAppVersion}),
+            summary: trf('WanoMaps {v} · what it does, what\'s new, credits', {'v': kAppVersion}),
             onTap: () => open(const _AboutPage()),
           ),
         ]),
@@ -139,15 +144,23 @@ class SettingsScreen extends ConsumerWidget {
 }
 
 class _Group extends StatelessWidget {
-  const _Group({required this.children});
+  const _Group({required this.children, this.title});
   final List<Widget> children;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      child: Material(
+      padding: EdgeInsets.fromLTRB(12, title == null ? 8 : 14, 12, 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+            child: Text(title!.toUpperCase(),
+                style: TextStyle(fontSize: 11.5, letterSpacing: 1.1, fontWeight: FontWeight.w700, color: s.primary)),
+          ),
+        Material(
         color: s.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: s.outlineVariant)),
         clipBehavior: Clip.antiAlias,
@@ -158,6 +171,7 @@ class _Group extends StatelessWidget {
           ],
         ]),
       ),
+      ]),
     );
   }
 }
@@ -501,7 +515,7 @@ class _AdvancedPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
     final n = ref.read(settingsProvider.notifier);
-    return _Page(title: tr('Advanced'), children: [
+    return _Page(title: tr('Own basemap server'), children: [
       const _Header('Own tile server'),
       _TextSetting(
         label: tr('Name'),
@@ -526,14 +540,79 @@ class _AboutPage extends StatelessWidget {
   const _AboutPage();
 
   @override
-  Widget build(BuildContext context) => _Page(title: tr('About'), children: [
-        ListTile(title: const Text('WanoMaps'), subtitle: Text('Version $kAppVersion')),
-        _Header('Map data & credits'),
-        _Note('© OpenStreetMap contributors · Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0) · Terrain Tiles (Mapzen, '
-            'AWS Open Data) · OpenTopoMap (CC-BY-SA) · Fire detections: NASA FIRMS (LANCE/EOSDIS) · Rain: NASA GPM '
-            'IMERG via NASA GIBS · Monthly rainfall: CHIRPS v3 and CHPclim v2 (Climate Hazards Center, UCSB) · Land cover: Impact Observatory, Microsoft, Esri (CC BY 4.0) · Weather: Open-Meteo.com '
-            '(CC BY 4.0) · MapLibre · Open Sans (Apache 2.0)'),
-      ]);
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return _Page(title: tr('About'), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+        child: Column(children: [
+          Container(
+            width: 96,
+            height: 96,
+            decoration: BoxDecoration(color: kBrandDark, borderRadius: BorderRadius.circular(22)),
+            alignment: Alignment.center,
+            child: const WanoMark(size: 62),
+          ),
+          const SizedBox(height: 14),
+          WanoWordmark(size: 28, color: dark ? kBrandGold : kBrandDark),
+          const SizedBox(height: 6),
+          Text(tr(kTagline), style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant, letterSpacing: 0.3)),
+          const SizedBox(height: 4),
+          Text(trf('Version {v}', {'v': kAppVersion}), style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+        ]),
+      ),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 4), child: Text(tr(kAppSummary))),
+      const _Header('What it does'),
+      for (final f in kFeatures)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 3, 16, 3),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(padding: const EdgeInsets.only(top: 3), child: Icon(Icons.check_circle_outline, size: 16, color: scheme.primary)),
+            const SizedBox(width: 10),
+            Expanded(child: Text(tr(f), style: t.bodyMedium)),
+          ]),
+        ),
+      const _Header('What\'s new'),
+      for (final (i, r) in kReleases.indexed)
+        ExpansionTile(
+          initiallyExpanded: i == 0,
+          shape: const Border(),
+          title: Text('${r.version} · ${tr(r.title)}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          children: [
+            for (final (k, n) in r.notes)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(
+                    width: 74,
+                    margin: const EdgeInsets.only(top: 1, right: 10),
+                    padding: const EdgeInsets.symmetric(vertical: 1),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      color: switch (k) {
+                        NoteKind.added => scheme.primaryContainer,
+                        NoteKind.improved => scheme.secondaryContainer,
+                        NoteKind.fixed => scheme.tertiaryContainer,
+                      },
+                    ),
+                    child: Text(tr(k.label), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                  ),
+                  Expanded(child: Text(tr(n), style: t.bodySmall?.copyWith(fontSize: 13))),
+                ]),
+              ),
+          ],
+        ),
+      const _Header('Map data & credits'),
+      _Note('© OpenStreetMap contributors · Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0) · Terrain Tiles (Mapzen, '
+          'AWS Open Data) · OpenTopoMap (CC-BY-SA) · Fire detections: NASA FIRMS (LANCE/EOSDIS) · Rain: NASA GPM '
+          'IMERG via NASA GIBS · Monthly rainfall: CHIRPS v3 and CHPclim v2 (Climate Hazards Center, UCSB) · Land cover: Impact Observatory, Microsoft, Esri (CC BY 4.0) · Weather: Open-Meteo.com '
+          '(CC BY 4.0) · Hydrogeology, mining and plantation permits: BIG Satu Peta · PIPPIB and PBPH: KLHK SIGAP · MapLibre · Open Sans (Apache 2.0)'),
+    ]);
+  }
 }
 
 class _TextSetting extends StatefulWidget {

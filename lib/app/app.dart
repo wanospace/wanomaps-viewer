@@ -10,8 +10,12 @@ import 'i18n.dart';
 import 'settings.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
+import 'whats_new.dart' show kTagline;
 
 final currentTabProvider = StateProvider<int>((ref) => 0); // the app opens on the map
+
+/// Clean map view: every button hidden so the whole screen shows the map.
+final cleanMapProvider = StateProvider<bool>((ref) => false);
 
 class WanoMapsApp extends ConsumerWidget {
   const WanoMapsApp({super.key});
@@ -21,18 +25,18 @@ class WanoMapsApp extends ConsumerWidget {
     final lang = ref.watch(settingsProvider.select((s) => s.language));
     appLanguage = lang;
     return MaterialApp(
-        // a new key rebuilds every screen in the new language (const widgets would keep the old text)
-        key: ValueKey(lang),
-        title: 'WanoMaps',
-        locale: Locale(lang),
-        supportedLocales: const [Locale('en'), Locale('id')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.light),
-        darkTheme: buildTheme(Brightness.dark),
-        themeMode: ref.watch(settingsProvider.select((s) => s.themeMode)),
-        home: const SplashOverlay(child: _Shell()),
-      );
+      // a new key rebuilds every screen in the new language (const widgets would keep the old text)
+      key: ValueKey(lang),
+      title: 'WanoMaps',
+      locale: Locale(lang),
+      supportedLocales: const [Locale('en'), Locale('id')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: ref.watch(settingsProvider.select((s) => s.themeMode)),
+      home: SplashOverlay(tagline: tr(kTagline), child: const _Shell()),
+    );
   }
 }
 
@@ -42,21 +46,24 @@ class _Shell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(currentTabProvider);
+    final clean = ref.watch(cleanMapProvider) && tab == 0;
     return Scaffold(
-      body: IndexedStack(index: tab, children: const [
-        MapScreen(),
-        ProjectsScreen(),
-        SettingsScreen(),
-      ]),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => ref.read(currentTabProvider.notifier).state = i,
-        destinations: [
-          NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: tr('Maps')),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: tr('Library')),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: tr('Settings')),
-        ],
-      ),
+      body: IndexedStack(index: tab, children: const [MapScreen(), ProjectsScreen(), SettingsScreen()]),
+      bottomNavigationBar: clean
+          ? null
+          : NavigationBar(
+              selectedIndex: tab,
+              onDestinationSelected: (i) => ref.read(currentTabProvider.notifier).state = i,
+              destinations: [
+                NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: tr('Maps')),
+                NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: tr('Library')),
+                NavigationDestination(
+                  icon: Icon(Icons.settings_outlined),
+                  selectedIcon: Icon(Icons.settings),
+                  label: tr('Settings'),
+                ),
+              ],
+            ),
     );
   }
 }

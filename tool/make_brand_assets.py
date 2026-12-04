@@ -76,4 +76,7 @@ open(f'{res}/mipmap-anydpi-v26/ic_launcher.xml', 'w').write(
     '</adaptive-icon>\n')
 os.makedirs('assets/brand', exist_ok=True)
 compose(1024, 1024 * 0.62, DARK, GOLD).save('assets/brand/icon_1024.png')
+# watermark on printed maps: the gold mark alone, trimmed to its outline
+wm = compose(320, 300, None, GOLD)
+wm.crop(wm.getbbox()).save('assets/brand/mark_gold.png')
 print('ok')

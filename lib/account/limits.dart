@@ -19,7 +19,7 @@ bool isLimitedOverlay(OverlayItem o) => o.kind != OverlayKind.vector;
 
 /// Keys of limited files a guest cannot open right now (empty for members).
 final lockedFilesProvider = Provider<Set<String>>((ref) {
-  if (ref.watch(accountProvider).isMember) return const {};
+  if (!kMemberLimits || ref.watch(accountProvider).isMember) return const {};
   final projects = ref.watch(projectsProvider).value ?? const <ProjectSummary>[];
   final overlays = ref.watch(overlaysProvider).value ?? const <OverlayItem>[];
   final all = <String, DateTime?>{

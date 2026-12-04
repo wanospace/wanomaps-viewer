@@ -12,14 +12,14 @@ void main() {
     expect(open, {'o:old-pdf', 'p:mid'});
   });
 
-  test('guests may add until the limit, members always', () {
+  test('guests may add until the limit, members always', skip: !kMemberLimits ? 'member limits are switched off' : null, () {
     const guest = AccountState(available: true);
     expect(canAddLimitedFile(guest, 0), isTrue);
     expect(canAddLimitedFile(guest, 1), isTrue);
     expect(canAddLimitedFile(guest, 2), isFalse);
   });
 
-  test('member-only features', () {
+  test('member-only features', skip: !kMemberLimits ? 'member limits are switched off' : null, () {
     expect(isMemberFeature('firms'), isTrue);
     expect(isMemberFeature('topo'), isTrue);
     expect(isMemberFeature('osm'), isFalse);

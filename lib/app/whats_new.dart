@@ -1,0 +1,79 @@
+/// What the app does and what changed in each version, shown under Settings → About. English text
+/// is the key for the Indonesian translation (i18n_id_data.dart).
+library;
+
+enum NoteKind {
+  added('New'),
+  improved('Improved'),
+  fixed('Fixed');
+
+  const NoteKind(this.label);
+  final String label;
+}
+
+class Release {
+  const Release(this.version, this.title, this.notes);
+  final String version, title;
+  final List<(NoteKind, String)> notes;
+}
+
+const kTagline = 'Map the field. Read the land.';
+
+const kAppSummary = 'WanoMaps is a field map for plantation, forestry and environmental work. It opens your '
+    'company maps (WMP from WanoMaps Builder, PDF maps, GeoJSON, KML, GPX, shapefiles) offline, and adds live '
+    'environmental data for the place you stand on.';
+
+/// What the app can do, one line each.
+const kFeatures = [
+  'Offline maps: WMP projects, georeferenced PDF maps and imported GIS files, with layers, legends and labels.',
+  'GPS: your position and direction, markers with photos, measuring distance and area, drawing, and track recording with elevation.',
+  'Map intelligence: fire hotspots (NASA FIRMS), rain now, monthly rainfall, land cover, weather forecast and hillshade.',
+  'Government maps: hydrogeology, PIPPIB, forest concessions (PBPH), mining and oil palm permits, with company names.',
+  'Tap the map to read every data layer at that point.',
+  'Print to a georeferenced PDF with title, legend, scale, grid and north arrow.',
+  'Export markers, drawings and tracks to GPX, KML, KMZ and GeoJSON.',
+  'English and Bahasa Indonesia.',
+];
+
+const kReleases = [
+  Release('0.14.0', 'Company names on permit maps, track elevation, clean map view', [
+    (NoteKind.added, 'Company names on forest concession, mining and oil palm permit maps; switch them off in the layer details. They are printed on the exported map too.'),
+    (NoteKind.added, 'Track elevation: lowest and highest point, climb and descent, and an elevation profile for every saved track.'),
+    (NoteKind.added, 'Hide all buttons with one tap to look at the whole map; tap again to bring them back.'),
+    (NoteKind.added, 'A new animated opening screen with the WanoMaps logo.'),
+    (NoteKind.added, 'A small WanoMaps logo on printed maps.'),
+    (NoteKind.improved, 'About now explains what the app does and what each update changed. Settings are grouped more clearly; "Advanced" is now "Own basemap server".'),
+    (NoteKind.improved, 'Government maps load in larger tiles: fewer requests to slow servers.'),
+    (NoteKind.fixed, 'Print grid: every grid line is labelled in full degrees, minutes and seconds.'),
+    (NoteKind.fixed, 'PIPPIB did not appear: the 2026 period II service draws almost nothing yet, so the app shows period I (revision), from zoom 5.'),
+    (NoteKind.fixed, 'Flood-prone areas removed: the service did not draw reliably.'),
+  ]),
+  Release('0.13.0', 'Government thematic maps and a grouped catalogue', [
+    (NoteKind.added, 'Hydrogeology (aquifer productivity and lithology), PIPPIB, forest concessions PBPH (HTI/HPH), mining permits and oil palm permits. Tap to read the official record.'),
+    (NoteKind.added, 'The app opens on the map after a short screen with the logo; new app icon.'),
+    (NoteKind.improved, 'The data catalogue is grouped by category in sections that fold open.'),
+    (NoteKind.improved, 'Every dataset description, limitation and legend is translated to Bahasa Indonesia.'),
+  ]),
+  Release('0.12.0', 'Data at a point, legends, tidier print', [
+    (NoteKind.added, 'Tap the map to read monthly rainfall, land cover and rain now at that point, also above the attributes of your own features.'),
+    (NoteKind.added, 'Legends and transparency for each data layer, opened from its pill on the map.'),
+    (NoteKind.improved, 'Printed map: automatic title from the layers shown, class legends, tidier information panel, no map engine logo.'),
+  ]),
+  Release('0.11.0', 'Monthly rainfall, print to PDF, compass', [
+    (NoteKind.added, 'Monthly rainfall (CHIRPS): total or compared with normal.'),
+    (NoteKind.added, 'Print the map to a georeferenced PDF (A4/A3).'),
+    (NoteKind.added, 'Compass mode: the map turns with the direction you face.'),
+  ]),
+  Release('0.10.0', 'Land cover, rain and weather', [
+    (NoteKind.added, 'Land cover 10 m by year, rain from satellites, and a weather forecast for the map centre.'),
+  ]),
+  Release('0.9.0', 'Photos with place names, marker symbols', [
+    (NoteKind.added, 'Place name written on marker photos; picture symbols for markers.'),
+  ]),
+  Release('0.8.0', 'Marker photos', [
+    (NoteKind.added, 'Photos on markers with their coordinates; more Indonesian text.'),
+  ]),
+  Release('0.7.0', 'Bahasa Indonesia and GPS direction', [
+    (NoteKind.added, 'Bahasa Indonesia, a GPS direction arrow and smooth GPS movement.'),
+  ]),
+];

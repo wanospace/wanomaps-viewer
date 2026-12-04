@@ -22,3 +22,6 @@ android/.kotlin/
 
 # Supabase project settings for builds (publishable key only; never the secret/service key)
 config/supabase.json
+
+# Google OAuth client secrets (never commit)
+client_secret_*.json

@@ -36,12 +36,16 @@ const kGuestFileLimit = 2;
 /// Map datasets and basemaps that need an account (ids from the dataset catalogue / basemaps).
 const kMemberDatasets = {'firms'};
 const kMemberBasemaps = {'topo'};
-bool isMemberFeature(String id) => kMemberDatasets.contains(id) || kMemberBasemaps.contains(id);
+bool isMemberFeature(String id) => kMemberLimits && (kMemberDatasets.contains(id) || kMemberBasemaps.contains(id));
 
 /// Membership switch. Off since 2026-12-03 at the owner's request: no sign-in menu and every feature
 /// open (no file limit, no member-only layers) while the whole app is being tested. The account code
 /// stays; set to true to bring membership back.
-const kAccountsEnabled = false;
+const kAccountsEnabled = true;
+
+/// Member-only limits (guest file limit, member-only layers). Off: signing in is optional and
+/// every feature stays open for everyone; the account is for news and update emails.
+const kMemberLimits = false;
 
 bool get accountsAvailable => kAccountsEnabled && _url.isNotEmpty && _key.isNotEmpty;
 
@@ -244,7 +248,7 @@ String _authMessage(AuthException e) {
 }
 
 /// Guest limit check: true when another PDF or project may be added.
-bool canAddLimitedFile(AccountState a, int pdfAndProjects) => a.isMember || pdfAndProjects < kGuestFileLimit;
+bool canAddLimitedFile(AccountState a, int pdfAndProjects) => !kMemberLimits || a.isMember || pdfAndProjects < kGuestFileLimit;
 
 /// Which limited files a guest may open: the first [kGuestFileLimit] by import time. Keys are any ids.
 Set<String> openableForGuest(Map<String, DateTime?> importedAt) {

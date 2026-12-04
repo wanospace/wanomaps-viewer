@@ -50,12 +50,14 @@ class PrintSheet {
     required this.credits,
     this.disclaimer = '',
     this.brand = 'WANOMAPS',
+    this.logo,
     this.creator = 'WanoMaps',
   });
 
   final PrintLayout layout;
   final PrintExtent extent;
   final Uint8List mapImage; // PNG or JPEG covering exactly [extent], north up
+  final Uint8List? logo; // the WanoMaps mark (PNG), drawn small in a corner of the map as a watermark
   final String title, subtitle, legendTitle, infoTitle, northLabel, scaleLabel, note, credits, disclaimer, brand, creator;
   final List<LegendEntry> legend;
   final List<(String, String)> info; // label, value
@@ -66,6 +68,7 @@ const _ink = PdfColor.fromInt(0xFF1F2933);
 const _muted = PdfColor.fromInt(0xFF52606D);
 const _rule = PdfColor.fromInt(0xFF9AA5B1);
 const _brand = PdfColor.fromInt(0xFF0F766E);
+const _wmInk = PdfColor.fromInt(0xFF1A1A1A);
 
 /// Built-in PDF fonts cover Latin-1 only: map the few other characters the app uses.
 String pdfSafe(String s) {
@@ -328,6 +331,30 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
           g.drawRect(0, 0, size.x, size.y);
           g.strokePath();
         })),
+        // small watermark: the mark and the name, bottom right inside the map
+        pw.Positioned(
+          right: (l.width - m.right + 2.5 * k) * _mm,
+          bottom: (l.height - m.bottom + 7 * k) * _mm, // above the bottom grid labels
+          child: pw.Opacity(
+            opacity: 0.85,
+            child: pw.Container(
+              padding: pw.EdgeInsets.symmetric(horizontal: 1.6 * k * _mm, vertical: 1.0 * k * _mm),
+              decoration: pw.BoxDecoration(color: PdfColors.white, borderRadius: pw.BorderRadius.circular(1.2 * k * _mm)),
+              child: pw.Row(mainAxisSize: pw.MainAxisSize.min, children: [
+                if (s.logo != null) ...[
+                  pw.Image(pw.MemoryImage(s.logo!), height: 3.6 * k * _mm),
+                  pw.SizedBox(width: 1.2 * k * _mm),
+                ],
+                pw.RichText(
+                  text: pw.TextSpan(children: [
+                    pw.TextSpan(text: 'Wano', style: st(6.5, color: _wmInk)),
+                    pw.TextSpan(text: 'Maps', style: st(6.5, bold: true, color: _wmInk)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
         // grid labels inside the frame edges
         for (final lon in lons) ...[
           _gridLabel(m.x + e.fraction(lon, e.centreLat).$1 * m.w, m.y + 0.6 * k, degreeLabel(lon, lat: false, step: step), k, top: true),

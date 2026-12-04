@@ -1,5 +1,25 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.14.0 — Company names on permit maps, track elevation, clean map view, About & changelog, animated opening
+- **Company-name labels** on PBPH (SLD TextSymbolizer, `namobj`), mining permits (ArcGIS `dynamicLayers`
+  `labelingInfo`, `nmoprt`) and oil palm permits (`nama_prsh`). On by default; a switch in the layer details turns
+  them off (`<id>.labels` option). Printed with the map. ArcGIS labels can be cut at tile edges; GeoServer drops
+  labels that would be cut.
+- **Government tiles at 512 px** (`kGovTileSize`, `rasterTileSize`): a quarter of the requests to slow servers.
+- **PIPPIB** now `pippib_2026_i_250k_rev` (Kepmen Kehutanan No. 2438 Tahun 2026) from zoom 5: the 2026-II service
+  draws almost nothing. **Flood-prone areas removed** (service unreliable).
+- **Track elevation** (`lib/geo/elevation.dart`, `lib/gps/elevation_sheet.dart`): ground profile from Terrarium /
+  SRTM tiles (z12, disk cache, bilinear), lowest/highest/climb/descent with a 3 m dead band; GPS altitude as a
+  second line (5 m dead band) with its ellipsoid caveat. Live GPS elevation/climb/descent while recording.
+- **Clean map**: one button hides every control (and the navigation bar); a small button brings them back.
+- **Settings regrouped** (General / Map / Phone / About); "Advanced" renamed "Own basemap server". **About** shows
+  the logo, tagline, what the app does and a per-version changelog (`lib/app/whats_new.dart`).
+- **Animated opening** (`SplashOverlay` in `lib/app/brand.dart`), native Flutter: gate and dome assemble, gold line,
+  "WanoMaps" and the tagline "Map the field. Read the land.".
+- **Print**: small WanoMaps watermark in the map frame; grid labels on every line in full D°MM'SS" with DMS
+  intervals.
+- **Accounts**: sign-in (Google, email) enabled and optional; member limits switched off (`kMemberLimits`).
+
 ## 0.13.0 — Government thematic maps, map-first start with the logo, grouped catalogue, full Indonesian catalogue
 - **Government thematic maps** (`lib/intel/connectors/gov_maps.dart`): aquifer productivity and aquifer lithology
   (Badan Geologi via BIG Satu Peta ArcGIS REST), flood-prone areas 1:50,000 (BIG, shown as *Modelled*), PIPPIB

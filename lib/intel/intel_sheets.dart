@@ -597,7 +597,19 @@ class _Details extends ConsumerWidget {
                 const SizedBox(height: 8),
                 const LandCoverLegend(),
               ],
-              if (govLayer(def.id) case final g?) ...[const SizedBox(height: 10), GovLegend(g)],
+              if (govLayer(def.id) case final g?) ...[
+                const SizedBox(height: 10),
+                GovLegend(g),
+                if (g.labelField != null)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(tr('Show company names on the map')),
+                    subtitle: Text(tr('Also printed on the exported map.')),
+                    value: s.options[g.labelsKey] != 'off',
+                    onChanged: (v) => ctl.setOption(def.id, g.labelsKey, v ? 'on' : 'off'),
+                  ),
+              ],
               const SizedBox(height: 6),
               Row(children: [
                 Text(tr('Opacity'), style: TextStyle(fontSize: 12.5)),
