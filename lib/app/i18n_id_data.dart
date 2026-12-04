@@ -436,4 +436,5 @@ const kIndonesianData = <String, String>{
   'Signed with the WanoMaps release key': 'Ditandatangani dengan kunci rilis WanoMaps',
   'First version signed with the official WanoMaps key. Older test versions must be uninstalled once (export your markers and tracks first); later updates install normally.': 'Versi pertama yang ditandatangani dengan kunci resmi WanoMaps. Versi uji lama harus di-uninstall sekali (ekspor penanda dan jalur dulu); update berikutnya terpasang seperti biasa.',
   'Perimeter': 'Keliling',
+  'Markers inside': 'Penanda di dalam',
 };

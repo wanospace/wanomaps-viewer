@@ -827,7 +827,8 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     } else if (picks.isNotEmpty && widget.project != null && manifest != null) {
       await _highlight(_wmpGeometry(picks.first));
       if (!mounted) return;
-      await showFeatureSheet(context, projectDir: widget.project!.dir, manifest: manifest!, picks: picks, header: readings);
+      await showFeatureSheet(context, projectDir: widget.project!.dir, manifest: manifest!, picks: picks, header: readings,
+          markers: [for (final a in ref.read(annotationsProvider)) if (a.geometryType == 'Point') a]);
       await _highlight(null);
     } else {
       // nothing drawn was hit: what the switched-on data layers say under the finger

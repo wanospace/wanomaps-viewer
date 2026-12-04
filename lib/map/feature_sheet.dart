@@ -8,6 +8,8 @@ import '../wmp/gpkg_reader.dart';
 import '../wmp/wmp_manifest.dart';
 import '../app/i18n.dart';
 import '../geo/geodesy.dart';
+import '../geo/spatial.dart';
+import '../userdata/annotation.dart';
 
 const _verification = {
   'unverified': 'Unverified',
@@ -23,6 +25,7 @@ Future<void> showFeatureSheet(
   required WmpManifest manifest,
   required List<({String layerUid, int fid})> picks,
   Widget? header, // e.g. the data-layer readings at the tapped point
+  List<Annotation> markers = const [], // the user's points, to list those inside a tapped polygon
 }) async {
   final gpkg = GpkgReader(p.join(projectDir, 'data', 'vectors.gpkg'));
   final records = <(WmpLayer, FeatureRecord)>[];
@@ -44,13 +47,13 @@ Future<void> showFeatureSheet(
       initialChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (_, controller) => records.length == 1
-          ? _FeatureView(records.first.$1, records.first.$2, manifest, projectDir, controller, header)
+          ? _FeatureView(records.first.$1, records.first.$2, manifest, projectDir, controller, header, markers)
           : DefaultTabController(
               length: records.length,
               child: Column(children: [
                 TabBar(isScrollable: true, tabs: [for (final (l, r) in records) Tab(text: _title(l, r))]),
                 Expanded(
-                  child: TabBarView(children: [for (final (l, r) in records) _FeatureView(l, r, manifest, projectDir, null, header)]),
+                  child: TabBarView(children: [for (final (l, r) in records) _FeatureView(l, r, manifest, projectDir, null, header, markers)]),
                 ),
               ]),
             ),
@@ -66,8 +69,9 @@ String _title(WmpLayer l, FeatureRecord r) {
 }
 
 class _FeatureView extends StatelessWidget {
-  const _FeatureView(this.layer, this.record, this.manifest, this.projectDir, this.controller, this.header);
+  const _FeatureView(this.layer, this.record, this.manifest, this.projectDir, this.controller, this.header, this.markers);
   final Widget? header;
+  final List<Annotation> markers;
   final WmpLayer layer;
   final FeatureRecord record;
   final WmpManifest manifest;
@@ -85,6 +89,9 @@ class _FeatureView extends StatelessWidget {
     // geometries are WGS 84 after Builder's export; another CRS would give a wrong number, so none is shown
     final g = record.geometry;
     final measure = g.srsId == 4326 ? polygonMeasure(g.type, g.coordinates) : null;
+    final inside = measure == null
+        ? const <String>[]
+        : [for (final m in markers) if (pointInPolygon(m.point, g.type, g.coordinates)) m.displayName];
     return ListView(controller: controller, padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
       if (header != null) ...[const SizedBox(height: 8), header!],
       Text(_title(layer, record), style: t.titleLarge),
@@ -92,7 +99,8 @@ class _FeatureView extends StatelessWidget {
       Text(layer.name, style: t.labelMedium?.copyWith(color: Theme.of(context).colorScheme.outline)),
       if (measure != null) ...[
         const SizedBox(height: 8),
-        SelectableText('${tr('Area')} ${formatArea(measure.area)}\n${tr('Perimeter')} ${formatDistance(measure.perimeter)}',
+        SelectableText('${tr('Area')} ${formatArea(measure.area)}\n${tr('Perimeter')} ${formatDistance(measure.perimeter)}'
+            '\n${tr('Markers inside')} ${summarizeInside(inside)}',
             style: t.bodyMedium),
       ],
       const Divider(height: 24),

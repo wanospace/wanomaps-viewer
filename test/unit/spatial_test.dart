@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:wanomaps_viewer/geo/geodesy.dart';
+import 'package:wanomaps_viewer/geo/spatial.dart';
 
 void main() {
   // 0.01° squares near Samarinda, closed rings as GeoJSON writes them
@@ -31,6 +32,30 @@ void main() {
     test('points and lines have no area', () {
       expect(polygonMeasure('Point', [117.0, -0.5]), isNull);
       expect(polygonMeasure('LineString', outer), isNull);
+    });
+  });
+
+  group('point in polygon', () {
+    test('inside, in a hole, outside', () {
+      expect(pointInPolygon([117.002, -0.498], 'Polygon', [outer, hole]), isTrue);
+      expect(pointInPolygon([117.005, -0.495], 'Polygon', [outer, hole]), isFalse, reason: 'in the hole');
+      expect(pointInPolygon([117.02, -0.495], 'Polygon', [outer, hole]), isFalse);
+    });
+
+    test('an unclosed ring and a multipolygon', () {
+      expect(pointInPolygon([117.005, -0.495], 'Polygon', [outer.sublist(0, 4)]), isTrue);
+      final multi = [
+        [outer],
+        [square(117.1, -0.5, 0.01)],
+      ];
+      expect(pointInPolygon([117.105, -0.495], 'MultiPolygon', multi), isTrue);
+      expect(pointInPolygon([117.05, -0.495], 'MultiPolygon', multi), isFalse, reason: 'between the parts');
+      expect(pointInPolygon([117.005, -0.495], 'Point', [117.005, -0.495]), isFalse);
+    });
+
+    test('summary', () {
+      expect(summarizeInside([]), '0');
+      expect(summarizeInside(['A', 'B', 'C'], show: 2), '3 · A, B, …');
     });
   });
 }

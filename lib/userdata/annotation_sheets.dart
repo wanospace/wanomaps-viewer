@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/settings.dart';
 import '../geo/geodesy.dart';
+import '../geo/spatial.dart';
 import '../geo/utm.dart';
 import '../gps/location.dart';
 import '../map/map_images.dart';
@@ -287,6 +288,10 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
           if (a.geometryType == 'Polygon') ...[
             row('Area', formatArea(a.area)),
             row('Perimeter', formatDistance(a.length)),
+            row(tr('Markers inside'), summarizeInside([
+              for (final m in ref.watch(annotationsProvider))
+                if (m.geometryType == 'Point' && pointInPolygon(m.point, 'Polygon', [a.coordinates])) m.displayName
+            ])),
           ],
           if (!isPoint) row('Vertices', '${a.coordinates.length}'),
           if (a.description.isNotEmpty) row('Description', a.description),
