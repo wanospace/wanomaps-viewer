@@ -7,6 +7,7 @@
 library;
 
 import '../dataset.dart';
+import 'gov_maps.dart' show probeGovTiles;
 
 const kLandCoverService = 'https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer';
 const kLandCoverFirstYear = 2017;
@@ -90,6 +91,14 @@ class LandCoverConnector implements Connector {
     Map<String, String> options = const {},
   }) async {
     final year = landCoverYear(options);
-    return LayerResult(status: FetchStatus.ok, tiles: landCoverTiles(year), validTime: DateTime.utc(year));
+    final tiles = landCoverTiles(year);
+    // Same check as the government maps: an Esri outage reads "no data", not an empty map.
+    final problem = await probeGovTiles(tiles, area, force: force);
+    return LayerResult(
+      status: problem == null ? FetchStatus.ok : FetchStatus.error,
+      tiles: tiles,
+      validTime: DateTime.utc(year),
+      message: problem ?? '',
+    );
   }
 }

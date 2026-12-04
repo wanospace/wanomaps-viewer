@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:wanomaps_viewer/intel/connectors/gov_maps.dart' show govProbeGet, resetGovProbes;
 import 'package:wanomaps_viewer/intel/connectors/landcover.dart';
 import 'package:wanomaps_viewer/intel/connectors/rain.dart';
 import 'package:wanomaps_viewer/intel/connectors/weather.dart';
@@ -34,6 +35,23 @@ void main() {
   });
 
   group('land cover', () {
+    test('an Esri outage reads "no data", never an empty map', () async {
+      Future<LayerResult> fetch((int, String?) answer) {
+        resetGovProbes();
+        govProbeGet = (_) async => answer;
+        return LandCoverConnector().fetch(area: AreaOfInterest.kalimantan, window: TimeWindow.h24, isCancelled: () => false);
+      }
+
+      final ok = await fetch((200, 'image/png'));
+      expect(ok.status, FetchStatus.ok);
+      expect(ok.drawn, isTrue);
+      final down = await fetch((503, 'text/html'));
+      expect(down.status, FetchStatus.error);
+      expect(down.message, isNotEmpty);
+      expect(down.tiles, isNotNull, reason: 'kept for the next try');
+      expect(down.drawn, isFalse, reason: 'left out of the print legend and credits');
+    });
+
     test('year from options, clamped to the published years', () {
       expect(landCoverYear(const {}), kLandCoverLastYear);
       expect(landCoverYear(const {'landcover.year': '2019'}), 2019);

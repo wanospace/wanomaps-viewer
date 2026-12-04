@@ -40,7 +40,7 @@ During that outage the app would show the red "… · no data" pill (T2). It wou
 
 ## Gaps
 
-- **Land cover:** the tiles are drawn straight from Esri, with no probe. When Esri is down, the layer is simply empty, with no red pill. Next step: reuse `probeGovTiles` for it, which is a small change.
+- **Land cover:** fixed in Phase 02 Task D1. The Esri tiles are now probed like the government maps, and an outage shows a red "Land cover … · no data" pill. Live check: OK, about 2.8 s for the first probe, then cached for 10 minutes.
 - **Rain rate:** before showing, the app asks NASA GIBS for the latest picture time. If GIBS is down, the result is an honest error. A failure of the tile server alone, while the time list still answers, is not detected.
 - **Not covered by the live test:** point readers (weather, elevation, place names). They have their own unit tests with recorded answers.
 - **Not checked on a physical phone:** behaviour on a slow mobile network, and on a network that drops mid-download. **Requires physical device verification.**

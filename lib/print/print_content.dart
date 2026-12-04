@@ -164,7 +164,7 @@ PrintSheet composeSheet({
   }
   if (on.contains('landcover')) {
     final r = intel.resultOf('landcover');
-    if (r.tiles != null) {
+    if (r.drawn) {
       legend.add(LegendEntry(
         trf('Land cover {year}', {'year': landCoverYear(intel.options)}),
         symbol: LegendSymbol.classes,

@@ -1491,12 +1491,16 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     );
   }
 
-  Widget _landCoverPill(IntelState s) => StatusPill(
-    icon: Icons.forest_outlined,
-    color: const Color(0xFF358221),
-    label: trf('Land cover {year}', {'year': landCoverYear(s.options)}),
-    onTap: () => showDatasetDetails(context, allDatasets.firstWhere((d) => d.id == 'landcover')),
-  );
+  Widget _landCoverPill(IntelState s) {
+    final failed = s.resultOf('landcover').status == FetchStatus.error;
+    final label = trf('Land cover {year}', {'year': landCoverYear(s.options)});
+    return StatusPill(
+      icon: failed ? Icons.cloud_off : Icons.forest_outlined,
+      color: failed ? Theme.of(context).colorScheme.error : const Color(0xFF358221),
+      label: failed ? trf('{name} · no data', {'name': label}) : label,
+      onTap: () => showDatasetDetails(context, allDatasets.firstWhere((d) => d.id == 'landcover')),
+    );
+  }
 
   Future<void> _openIntel() => showIntelCatalog(context, onBasemap: (id) => _setBasemap(id), centre: () => _center);
 
