@@ -442,4 +442,6 @@ const kIndonesianData = <String, String>{
   'Ring with fewer than 3 points': 'Ring kurang dari 3 titik',
   'Overlap with': 'Tumpang tindih dengan',
   'of this': 'dari fitur ini',
+  'Degrees': 'Derajat',
+  'UTM zone {zone} (WGS 84), every {step}': 'UTM zona {zone} (WGS 84), setiap {step}',
 };

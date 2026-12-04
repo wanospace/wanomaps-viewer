@@ -1844,7 +1844,8 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       imported: widget.overlays.any((o) => o.onMap && !ref.read(hiddenOverlaysProvider).contains(o.id)),
       marks: ref.read(annotationsVisibleProvider) && ref.read(annotationsProvider).isNotEmpty,
     );
-    final opts = await showPrintOptions(context, defaultTitle: mapTitle(themes));
+    final opts = await showPrintOptions(context,
+        defaultTitle: mapTitle(themes), utmGrid: ref.read(settingsProvider).coordFormat == 'utm');
     if (opts == null || !mounted) return;
     _printing = true;
     final messenger = ScaffoldMessenger.of(context);
@@ -1951,6 +1952,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
             attribution: _attributionText(basemap, drawnOnly: true),
             now: DateTime.now(),
             logo: await _printLogo(),
+            utmGrid: opts.utmGrid,
           ),
         );
       } on Object catch (e) {

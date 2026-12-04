@@ -46,9 +46,9 @@ These are automated checks on files produced by the app's own export code. They 
 
 ## GeoPDF
 
-All six PDF maps exported by the app on the emulator during Phases 02–03 load in QGIS as **georeferenced rasters in EPSG:3857**, at the right place over East Kalimantan.
+Six PDF maps from earlier rounds load in QGIS. Four were made by the app on the emulator and two by the print unit test. All of them load as **georeferenced rasters in EPSG:3857**, at the right place over East Kalimantan.
 
-**Open point.** In the two older test prints (`print_landscape`, `print_portrait`) the x and y pixel sizes differ by about 20 %, so the image is stretched relative to its georeference. The newer prints (`print160`, `device*.pdf`) have square pixels. A fresh print is checked at the Phase 03 release before any claim is made about current output.
+**Pixel shape.** In two of the files (`print_landscape`, `print_portrait`) the x and y pixel sizes differ by about 20 %. Those two are **not app output**. They are written by the unit test `test/unit/print_test.dart`, which stretches a fixed 20 × 14 km extent into both frame shapes (found in P6). The PDFs made by the app (`print160`, `device*.pdf`) have square pixels, because the app sizes the extent to the frame.
 
 ## What is not claimed
 

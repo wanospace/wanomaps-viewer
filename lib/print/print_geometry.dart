@@ -7,6 +7,8 @@ library;
 
 import 'dart:math' as math;
 
+import '../geo/utm.dart';
+
 const kEarthRadius = 6378137.0; // WGS 84 / Pseudo-Mercator sphere
 
 double mercX(double lon) => lon * math.pi / 180 * kEarthRadius;
@@ -177,6 +179,68 @@ String degreeLabel(double v, {required bool lat, required double step}) {
   final hemi = lat ? (v < 0 ? 'S' : (v > 0 ? 'N' : '')) : (v < 0 ? 'W' : (v > 0 ? 'E' : ''));
   return "$d°${two(m)}'${two(s)}\"$hemi";
 }
+
+/// A UTM grid line: its easting or northing in metres and its course across the frame as frame
+/// fractions (0,0 top-left), sampled because UTM lines bend slightly on the Web Mercator image.
+typedef UtmLine = (double value, List<(double, double)> path);
+
+/// UTM grid in the zone of the frame's centre, about [target] lines across. Northings stay
+/// continuous across the equator: in a southern zone, points north of it get northings above
+/// 10 000 000 m, as when the southern zone is extended.
+({int zone, bool north, double step, List<UtmLine> eastings, List<UtmLine> northings}) utmGridLines(PrintExtent e, {int target = 5}) {
+  final zone = utmZone(e.centreLon), north = e.centreLat >= 0;
+  (double, double) en(double lon, double lat) {
+    final u = lonLatToUtm(lon, lat, zone: zone);
+    return (u.easting, u.north == north ? u.northing : u.northing + (north ? -1e7 : 1e7));
+  }
+
+  final corners = [en(e.west, e.south), en(e.west, e.north), en(e.east, e.south), en(e.east, e.north)];
+  // the frame's edges bulge in UTM: widen by a step so lines reach every corner (clipped when drawn)
+  var minE = corners.map((c) => c.$1).reduce(math.min), maxE = corners.map((c) => c.$1).reduce(math.max);
+  var minN = corners.map((c) => c.$2).reduce(math.min), maxN = corners.map((c) => c.$2).reduce(math.max);
+  const steps = <double>[10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+  final span = math.max(maxE - minE, maxN - minN);
+  final step = steps.firstWhere((s) => span / s <= target, orElse: () => 100000);
+  minE -= step;
+  maxE += step;
+  minN -= step;
+  maxN += step;
+  List<(double, double)> path(double Function(double t) east, double Function(double t) northing) => [
+        for (var i = 0; i <= 24; i++)
+          _fraction(e, utmToLonLat(zone, north, east(i / 24), northing(i / 24))),
+      ];
+  return (
+    zone: zone,
+    north: north,
+    step: step,
+    eastings: [
+      for (final v in gridValues(minE, maxE, step)) (v, path((_) => v, (t) => minN + (maxN - minN) * t)),
+    ],
+    northings: [
+      for (final v in gridValues(minN, maxN, step)) (v, path((t) => minE + (maxE - minE) * t, (_) => v)),
+    ],
+  );
+}
+
+(double, double) _fraction(PrintExtent e, List<double> lonLat) => e.fraction(lonLat[0], lonLat[1]);
+
+/// Where a grid line crosses the frame edge `x = edge` (vertical: false) or `y = edge` (vertical:
+/// true), as the other fraction; null if it does not cross inside the frame.
+double? edgeCrossing(List<(double, double)> path, double edge, {required bool atY}) {
+  for (var i = 1; i < path.length; i++) {
+    final (ax, ay) = path[i - 1];
+    final (bx, by) = path[i];
+    final a = atY ? ay : ax, b = atY ? by : bx;
+    if ((a - edge) * (b - edge) > 0 || a == b) continue;
+    final t = (edge - a) / (b - a);
+    final other = atY ? ax + (bx - ax) * t : ay + (by - ay) * t;
+    return other >= 0 && other <= 1 ? other : null;
+  }
+  return null;
+}
+
+/// "542 000": UTM metres with spaces between thousands, as on topographic sheets.
+String utmLabel(double v) => v.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ' ');
 
 /// Snapshot size in logical pixels and the camera zoom that makes the printed frame show the
 /// width the user sees on screen. [viewWidth] is the map's logical width on screen.

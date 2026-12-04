@@ -52,6 +52,7 @@ class PrintSheet {
     this.brand = 'WANOMAPS',
     this.logo,
     this.creator = 'WanoMaps',
+    this.utmGrid = false,
   });
 
   final PrintLayout layout;
@@ -61,6 +62,7 @@ class PrintSheet {
   final String title, subtitle, legendTitle, infoTitle, northLabel, scaleLabel, note, credits, disclaimer, brand, creator;
   final List<LegendEntry> legend;
   final List<(String, String)> info; // label, value
+  final bool utmGrid; // UTM grid in the zone of the centre instead of the degree grid
 }
 
 const _mm = PdfPageFormat.mm;
@@ -135,6 +137,7 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
   final step = gridInterval(e.east - e.west, target: l.landscape ? 6 : 5);
   final stepLat = gridInterval(e.north - e.south, target: l.landscape ? 5 : 6);
   final lons = gridValues(e.west, e.east, step), lats = gridValues(e.south, e.north, stepLat);
+  final utm = s.utmGrid ? utmGridLines(e, target: l.landscape ? 6 : 5) : null;
   final gpm = groundPerMm(e, l.map.w);
   final bar = scaleBarFor(gpm, l.scaleBarMaxMm);
 
@@ -306,6 +309,15 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
         at(m, pw.Image(image, fit: pw.BoxFit.fill)),
         at(m, pw.CustomPaint(painter: (g, size) {
           void lines() {
+            if (utm != null) {
+              for (final (_, path) in [...utm.eastings, ...utm.northings]) {
+                g.moveTo(path.first.$1 * size.x, (1 - path.first.$2) * size.y);
+                for (final (x, y) in path.skip(1)) {
+                  g.lineTo(x * size.x, (1 - y) * size.y);
+                }
+              }
+              return;
+            }
             for (final lon in lons) {
               final x = e.fraction(lon, e.centreLat).$1 * size.x;
               g.moveTo(x, 0);
@@ -318,6 +330,9 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
             }
           }
 
+          g.saveContext(); // UTM lines are drawn past the frame and clipped to it
+          g.drawRect(0, 0, size.x, size.y);
+          g.clipPath();
           g.setStrokeColor(const PdfColor(1, 1, 1, 0.85));
           g.setLineWidth(0.9 * k);
           lines();
@@ -326,6 +341,7 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
           g.setLineWidth(0.35 * k);
           lines();
           g.strokePath();
+          g.restoreContext();
           g.setStrokeColor(_ink);
           g.setLineWidth(0.8 * k);
           g.drawRect(0, 0, size.x, size.y);
@@ -356,6 +372,16 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
           ),
         ),
         // grid labels inside the frame edges
+        if (utm != null) ...[
+          for (final (v, path) in utm.eastings) ...[
+            if (edgeCrossing(path, 0, atY: true) case final x?) _gridLabel(m.x + x * m.w, m.y + 0.6 * k, '${utmLabel(v)} mE', k, top: true),
+            if (edgeCrossing(path, 1, atY: true) case final x?) _gridLabel(m.x + x * m.w, m.bottom - 4.2 * k, '${utmLabel(v)} mE', k, top: true),
+          ],
+          for (final (v, path) in utm.northings) ...[
+            if (edgeCrossing(path, 0, atY: false) case final y?) _gridLabel(m.x + 0.6 * k, m.y + y * m.h, '${utmLabel(v)} mN', k, left: true),
+            if (edgeCrossing(path, 1, atY: false) case final y?) _gridLabel(m.right - 0.6 * k, m.y + y * m.h, '${utmLabel(v)} mN', k, right: true),
+          ],
+        ] else ...[
         for (final lon in lons) ...[
           _gridLabel(m.x + e.fraction(lon, e.centreLat).$1 * m.w, m.y + 0.6 * k, degreeLabel(lon, lat: false, step: step), k, top: true),
           _gridLabel(m.x + e.fraction(lon, e.centreLat).$1 * m.w, m.bottom - 4.2 * k, degreeLabel(lon, lat: false, step: step), k, top: true),
@@ -363,6 +389,7 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
         for (final lat in lats) ...[
           _gridLabel(m.x + 0.6 * k, m.y + e.fraction(e.centreLon, lat).$2 * m.h, degreeLabel(lat, lat: true, step: stepLat), k, left: true),
           _gridLabel(m.right - 0.6 * k, m.y + e.fraction(e.centreLon, lat).$2 * m.h, degreeLabel(lat, lat: true, step: stepLat), k, right: true),
+        ],
         ],
         at(l.panel, panel),
       ]);

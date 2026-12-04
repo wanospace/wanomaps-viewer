@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:test/test.dart';
+import 'package:wanomaps_viewer/geo/utm.dart';
 import 'package:wanomaps_viewer/intel/connectors/gov_maps.dart';
 import 'package:wanomaps_viewer/intel/dataset.dart';
 import 'package:wanomaps_viewer/intel/intel_controller.dart';
@@ -63,6 +64,35 @@ void main() {
       expect(gridInterval(0.15), 2 / 60); // 9 arc-minutes across → every 2'
     });
 
+    test('UTM grid lines sit on their UTM values, and northings run on across the equator', () {
+      List<double> lonLat(PrintExtent e, (double, double) f) => [lonOfX(e.x0 + f.$1 * e.widthM), latOfY(e.y1 - f.$2 * e.heightM)];
+      final e = PrintExtent.around(lon: 117.15, lat: -0.5, widthM: 20000, heightM: 14000);
+      final g = utmGridLines(e);
+      expect((g.zone, g.north, g.step), (50, false, 5000));
+      for (final (v, path) in g.eastings) {
+        final ll = lonLat(e, path[12]);
+        expect(lonLatToUtm(ll[0], ll[1], zone: 50).easting, closeTo(v, 0.01));
+      }
+      for (final (v, path) in g.northings) {
+        final ll = lonLat(e, path[12]);
+        expect(lonLatToUtm(ll[0], ll[1], zone: 50).northing, closeTo(v, 0.01));
+      }
+      // a frame across the equator, centred north of it: one evenly spaced set of northings
+      final eq = utmGridLines(PrintExtent.around(lon: 117.15, lat: 0.02, widthM: 20000, heightM: 14000));
+      final ns = [for (final (v, _) in eq.northings) v];
+      expect(eq.north, isTrue);
+      expect(ns.first, lessThan(0), reason: 'south of the equator in a northern zone');
+      for (var i = 1; i < ns.length; i++) {
+        expect(ns[i] - ns[i - 1], eq.step);
+      }
+      expect(utmLabel(9944000), '9 944 000');
+    });
+
+    test('a grid line meets the frame edge where it crosses it', () {
+      expect(edgeCrossing([(0.2, -0.1), (0.4, 1.1)], 0, atY: true), closeTo(0.2 + 0.2 / 12, 1e-12));
+      expect(edgeCrossing([(-0.5, 0.3), (-0.1, 0.3)], 0, atY: false), isNull, reason: 'outside the frame');
+    });
+
     test('snapshot plan keeps the on-screen width', () {
       final l = printLayout(Paper.a3, landscape: true);
       final p = snapshotPlan(frame: l.map, viewWidth: 411, zoom: 12, pixelRatio: 2.625);
@@ -85,6 +115,7 @@ void main() {
       final l = printLayout(Paper.a3, landscape: landscape);
       final bytes = await buildPrintPdf(PrintSheet(
         layout: l,
+        utmGrid: !landscape, // the portrait sheet carries the UTM grid
         extent: e,
         mapImage: Uint8List.fromList(img.encodePng(pic)),
         title: 'Firespot Map',
@@ -141,6 +172,27 @@ void main() {
         );
     expect(sheet(FetchStatus.ok).legend.map((e) => e.title), contains(g.def.name));
     expect(sheet(FetchStatus.error).legend, isEmpty, reason: 'the map shows "no data"; paper must agree');
+  });
+
+  test('the sheet names the UTM zone and spacing when the UTM grid is chosen', () {
+    PrintSheet sheet(bool utm) => composeSheet(
+          layout: printLayout(Paper.a4, landscape: true),
+          extent: PrintExtent.around(lon: 117.15, lat: -0.5, widthM: 20000, heightM: 14000),
+          mapImage: Uint8List(0),
+          title: 'Map',
+          basemapName: null,
+          projectName: null,
+          annotations: const [],
+          tracks: 0,
+          intel: const IntelState(),
+          attribution: 'WanoMaps',
+          now: DateTime(2026, 12, 4),
+          utmGrid: utm,
+        );
+    String grid(PrintSheet s) => s.info.firstWhere((i) => i.$1 == 'Grid').$2;
+    expect(grid(sheet(true)), 'UTM zone 50S (WGS 84), every 5 km');
+    expect(sheet(true).utmGrid, isTrue);
+    expect(grid(sheet(false)), 'geographic degrees (WGS 84)');
   });
 
   group('print style', () {

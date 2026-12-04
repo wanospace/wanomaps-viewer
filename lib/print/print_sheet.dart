@@ -7,23 +7,25 @@ import '../app/i18n.dart';
 import 'print_geometry.dart';
 
 class PrintOptions {
-  const PrintOptions({required this.title, required this.paper, required this.landscape});
+  const PrintOptions({required this.title, required this.paper, required this.landscape, this.utmGrid = false});
   final String title;
   final Paper paper;
   final bool landscape;
+  final bool utmGrid;
 }
 
-Future<PrintOptions?> showPrintOptions(BuildContext context, {required String defaultTitle}) =>
+Future<PrintOptions?> showPrintOptions(BuildContext context, {required String defaultTitle, bool utmGrid = false}) =>
     showModalBottomSheet<PrintOptions>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _PrintOptionsSheet(defaultTitle: defaultTitle),
+      builder: (_) => _PrintOptionsSheet(defaultTitle: defaultTitle, utmGrid: utmGrid),
     );
 
 class _PrintOptionsSheet extends StatefulWidget {
-  const _PrintOptionsSheet({required this.defaultTitle});
+  const _PrintOptionsSheet({required this.defaultTitle, required this.utmGrid});
   final String defaultTitle;
+  final bool utmGrid;
 
   @override
   State<_PrintOptionsSheet> createState() => _PrintOptionsSheetState();
@@ -33,6 +35,7 @@ class _PrintOptionsSheetState extends State<_PrintOptionsSheet> {
   late final _title = TextEditingController(text: widget.defaultTitle);
   Paper _paper = Paper.a4;
   bool _landscape = true;
+  late bool _utm = widget.utmGrid;
 
   @override
   void dispose() {
@@ -81,6 +84,17 @@ class _PrintOptionsSheetState extends State<_PrintOptionsSheet> {
             selected: {_landscape},
             onSelectionChanged: (v) => setState(() => _landscape = v.first),
           ),
+          const SizedBox(height: 12),
+          Text(tr('Grid'), style: t.labelLarge),
+          const SizedBox(height: 6),
+          SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: Text(tr('Degrees'))),
+              const ButtonSegment(value: true, label: Text('UTM')),
+            ],
+            selected: {_utm},
+            onSelectionChanged: (v) => setState(() => _utm = v.first),
+          ),
           const SizedBox(height: 10),
           Text(tr('The map turns north-up for printing. It needs a connection for online basemaps and layers.'),
               style: t.bodySmall?.copyWith(color: muted)),
@@ -92,7 +106,7 @@ class _PrintOptionsSheetState extends State<_PrintOptionsSheet> {
               label: Text(tr('Create PDF')),
               onPressed: () => Navigator.pop(
                 context,
-                PrintOptions(title: _title.text.trim().isEmpty ? widget.defaultTitle : _title.text.trim(), paper: _paper, landscape: _landscape),
+                PrintOptions(title: _title.text.trim().isEmpty ? widget.defaultTitle : _title.text.trim(), paper: _paper, landscape: _landscape, utmGrid: _utm),
               ),
             ),
           ),

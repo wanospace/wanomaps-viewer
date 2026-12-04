@@ -80,6 +80,7 @@ PrintSheet composeSheet({
   required String attribution,
   required DateTime now,
   Uint8List? logo,
+  bool utmGrid = false,
 }) {
   final scale = scaleText(scaleDenominator(extent, layout.map.w));
   final paper = paperText(layout);
@@ -186,7 +187,13 @@ PrintSheet composeSheet({
 
   final info = <(String, String)>[
     (tr('Coordinate system'), 'WGS 84 / Pseudo-Mercator (EPSG:3857)'),
-    (tr('Grid'), tr('geographic degrees (WGS 84)')),
+    (
+      tr('Grid'),
+      switch (utmGrid ? utmGridLines(extent) : null) {
+        final g? => trf('UTM zone {zone} (WGS 84), every {step}', {'zone': '${g.zone}${g.north ? 'N' : 'S'}', 'step': distanceLabel(g.step, km: g.step >= 1000)}),
+        null => tr('geographic degrees (WGS 84)'),
+      },
+    ),
     (tr('Map centre'), '${_deg(extent.centreLat, lat: true)}, ${_deg(extent.centreLon, lat: false)}'),
     (tr('Extent'), '${_deg(extent.west, lat: false)} – ${_deg(extent.east, lat: false)}\n'
         '${_deg(extent.south, lat: true)} – ${_deg(extent.north, lat: true)}'),
@@ -211,5 +218,6 @@ PrintSheet composeSheet({
     note: trf('Print at 100% on {paper}; the scale is true along the centre line of the map. Coordinates embedded (GeoPDF).', {'paper': paper}),
     credits: '$attribution · ${tr('Map engine')}: MapLibre Native',
     logo: logo,
+    utmGrid: utmGrid,
   );
 }
