@@ -194,6 +194,11 @@ void main() {
       final doc = XmlDocument.parse(kml);
       expect(doc.findAllElements('Placemark'), hasLength(3));
       expect(doc.findAllElements('LineString'), hasLength(2));
+      // QGIS reads ExtendedData as fields: the same measurements as GeoJSON, and the track's kind
+      String? data(String name) => doc.findAllElements('Data').where((d) => d.getAttribute('name') == name).firstOrNull?.innerText;
+      expect(double.parse(data('area_m2')!), closeTo(poly.area, 0.1));
+      expect(data('kind'), 'marker');
+      expect(doc.findAllElements('Data').where((d) => d.getAttribute('name') == 'kind').last.innerText, 'track');
       final zip = ZipDecoder().decodeBytes(toKmz(kml));
       expect(zip.files.single.name, 'doc.kml');
     });

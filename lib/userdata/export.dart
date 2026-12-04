@@ -15,6 +15,7 @@ import 'track.dart';
 String _x(String s) =>
     s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 String _c(double v) => v.toStringAsFixed(7);
+String _data(String k, String v) => '<Data name="$k"><value>${_x(v)}</value></Data>';
 
 /// GPX 1.1: markers → waypoints, lines/measurements → routes, tracks → tracks (one segment per pause).
 /// Polygons have no GPX equivalent and are written as closed routes.
@@ -90,6 +91,8 @@ String toKml({List<Annotation> annotations = const [], List<(Track, List<TrackPo
     b.writeln('<ExtendedData>'
         '<Data name="kind"><value>${a.kind.name}</value></Data>'
         '${a.kind == AnnotationKind.marker ? '<Data name="category"><value>${_x(categoryOf(a.category).label)}</value></Data>' : ''}'
+        '${a.geometryType == 'LineString' ? _data('length_m', a.length.toStringAsFixed(2)) : ''}'
+        '${a.geometryType == 'Polygon' ? _data('area_m2', a.area.toStringAsFixed(1)) + _data('perimeter_m', a.length.toStringAsFixed(2)) : ''}'
         '</ExtendedData>');
     switch (a.geometryType) {
       case 'Point':
@@ -105,6 +108,7 @@ String toKml({List<Annotation> annotations = const [], List<(Track, List<TrackPo
   for (final (t, pts) in tracks) {
     b.writeln('<Placemark><name>${_x(t.name)}</name>');
     b.writeln('<Style><LineStyle><color>${_kmlColor(t.color, 1)}</color><width>4</width></LineStyle></Style>');
+    b.writeln('<ExtendedData>${_data('kind', 'track')}${_data('length_m', t.meters.toStringAsFixed(1))}${_data('points', '${pts.length}')}</ExtendedData>');
     b.writeln('<MultiGeometry>');
     final segs = <List<List<double>>>[];
     int? seg;
