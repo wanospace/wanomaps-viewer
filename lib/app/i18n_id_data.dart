@@ -427,4 +427,6 @@ const kIndonesianData = <String, String>{
   'Photos can show the GPS elevation on the stamp (Settings, off by default; GPS height is rough).': 'Foto bisa menampilkan elevasi GPS di stempel (Pengaturan, mati secara bawaan; ketinggian GPS kurang akurat).',
   'Two photos taken in the same second no longer overwrite each other.': 'Dua foto yang diambil dalam detik yang sama tidak lagi saling menimpa.',
   'A printed map no longer lists a government layer in the legend or credits when its server sent nothing.': 'Peta cetak tidak lagi mencantumkan layer pemerintah di legenda atau kredit bila servernya tidak mengirim data.',
+  'Your projects, photos, markers and tracks stay on this phone; they are never uploaded. The server keeps only your email and name, readable by you alone. Passwords are stored hashed by Supabase.': 'Proyek, foto, penanda dan jalur kamu tetap di HP ini dan tidak pernah diunggah. Server hanya menyimpan email dan nama kamu, dan hanya kamu yang bisa membacanya. Password disimpan dalam bentuk hash oleh Supabase.',
+  'With Google, WanoMaps never sees your Google password.': 'Dengan Google, WanoMaps tidak pernah melihat password Google kamu.',
 };

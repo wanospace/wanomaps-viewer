@@ -220,7 +220,12 @@ class AccountController extends Notifier<AccountState> {
       });
 
   Future<void> signOut() => _guard(() async {
-        await _c.auth.signOut();
+        try {
+          await _c.auth.signOut();
+        } on Object {
+          // the session is removed on the phone before the server is told; offline, only that call fails
+          if (_c.auth.currentSession != null) rethrow;
+        }
         // forget the Google account choice too, so the next sign-in can pick another account
         if (_googleReady) await GoogleSignIn.instance.signOut();
       });

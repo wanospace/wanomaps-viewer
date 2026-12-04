@@ -331,7 +331,6 @@ const kIndonesian = <String, String>{
   'Type your password.': 'Tulis password kamu.',
   'Create account': 'Buat akun',
   'Forgot password?': 'Lupa password?',
-  'Your projects, photos, markers and tracks stay on this phone; they are never uploaded. The server keeps only your email and name, readable by you alone. Passwords are stored hashed by Supabase; with Google, WanoMaps never sees your Google password.': 'Proyek, foto, penanda dan jalur kamu tetap di HP ini dan tidak pernah diunggah. Server hanya menyimpan email dan nama kamu, dan hanya kamu yang bisa membacanya. Password disimpan dalam bentuk hash oleh Supabase; dengan Google, WanoMaps tidak pernah melihat password Google kamu.',
   'Saved': 'Tersimpan',
   'Delete your account?': 'Hapus akun kamu?',
   'Your login and profile are deleted from the server for good; this cannot be undone. Files on this phone stay, but member features are switched off.': 'Login dan profil kamu dihapus permanen dari server; ini tidak bisa dibatalkan. File di HP ini tetap ada, tapi fitur member dimatikan.',

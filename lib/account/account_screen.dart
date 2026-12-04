@@ -246,8 +246,9 @@ class _PrivacyNote extends StatelessWidget {
         Expanded(
           child: Text(
             tr('Your projects, photos, markers and tracks stay on this phone; they are never uploaded. '
-                'The server keeps only your email and name, readable by you alone. Passwords are stored hashed '
-                'by Supabase; with Google, WanoMaps never sees your Google password.'),
+                    'The server keeps only your email and name, readable by you alone. Passwords are stored hashed '
+                    'by Supabase.') +
+                (kGoogleSignInEnabled ? ' ${tr('With Google, WanoMaps never sees your Google password.')}' : ''),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
