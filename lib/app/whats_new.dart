@@ -20,7 +20,7 @@ class Release {
 const kTagline = 'Map the field. Read the land.';
 
 const kAppSummary = 'WanoMaps is a field map for plantation, forestry and environmental work. It opens your '
-    'company maps (WMP from WanoMaps Builder, PDF maps, GeoJSON, KML, GPX, shapefiles) offline, and adds live '
+    'company maps (WMP from WanoMaps Builder, PDF maps, GeoJSON, KML/KMZ, GPX, MBTiles) offline, and adds live '
     'environmental data for the place you stand on.';
 
 /// What the app can do, one line each.
@@ -36,6 +36,13 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.16.0', 'Phase 02 start: safer import, less battery, honest data', [
+    (NoteKind.improved, 'Sign-in uses email only for now; Google sign-in comes back when it is ready.'),
+    (NoteKind.improved, 'The map stops checking the internet connection while the app is in the background (screen off, track recording): less battery and data.'),
+    (NoteKind.fixed, 'A project package with errors is no longer installed, and no longer replaces a good copy of the same project.'),
+    (NoteKind.fixed, 'A broken answer from a data provider no longer replaces the last good data kept for offline use.'),
+    (NoteKind.fixed, 'About listed shapefiles, which the app cannot open yet; the list now names only formats that work.'),
+  ]),
   Release('0.15.3', 'Safer project import, tracks kept, honest fire data', [
     (NoteKind.fixed, 'A damaged or hostile .wmp file could delete data on the phone during import; such files are now refused.'),
     (NoteKind.fixed, 'A track recorded while the app was closed by the phone showed 0 m; its distance and points are restored from the saved GPS points.'),

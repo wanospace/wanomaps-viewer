@@ -1,4 +1,5 @@
 # Phase 2 changelog — Core GIS features
+> Older development log (v0.3–0.15, the first "Phase 2 — core GIS" stage). The Phase 02 log that follows the 2026-12-04 audit is in [phase2/phase2_changelog.md](phase2/phase2_changelog.md).
 
 ## 0.15.3 — Code audit fixes (import safety, track recovery, FIRMS honesty)
 - **Import refuses a bad uid** (`import_service.dart`): an invalid project or layer uid (`manifest.uid` issue) stops
