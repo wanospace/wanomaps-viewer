@@ -153,7 +153,8 @@ class FirmsConnector implements Connector {
     for (final s in sources) {
       if (isCancelled()) return LayerResult.idle;
       try {
-        final body = await cache.get(s.url(window), maxAge: const Duration(minutes: 20), force: force);
+        final body = await cache.get(s.url(window), maxAge: const Duration(minutes: 20), force: force,
+            accept: (b) => b.trimLeft().startsWith('latitude,')); // both FIRMS layouts start so
         if (isCancelled()) return LayerResult.idle;
         final f = parseFirmsCsv(body.text, s, area);
         features.addAll(f);

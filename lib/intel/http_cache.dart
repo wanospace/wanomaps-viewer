@@ -40,8 +40,10 @@ class HttpCache {
 
   File _file(String url) => File('$dir/${sha1.convert(utf8.encode(url))}.txt');
 
-  /// Body of [url]; from cache when younger than [maxAge] (unless [force]).
-  Future<CachedBody> get(String url, {required Duration maxAge, bool force = false}) async {
+  /// Body of [url]; from cache when younger than [maxAge] (unless [force]). A download that [accept]
+  /// rejects (e.g. a maintenance page sent with HTTP 200) is treated like a failed download: it never
+  /// replaces the cached copy.
+  Future<CachedBody> get(String url, {required Duration maxAge, bool force = false, bool Function(String body)? accept}) async {
     final f = _file(url);
     final cached = f.existsSync() ? f : null;
     final age = cached == null ? null : DateTime.now().difference(cached.lastModifiedSync());
@@ -50,6 +52,7 @@ class HttpCache {
     }
     try {
       final text = await _download(url);
+      if (accept != null && !accept(text)) throw ConnectorException('Unexpected answer from the provider.', offline: true);
       Directory(dir).createSync(recursive: true);
       final tmp = File('${f.path}.part')..writeAsStringSync(text);
       tmp.renameSync(f.path);

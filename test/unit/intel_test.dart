@@ -22,7 +22,7 @@ class _FakeCache extends HttpCache {
   _FakeCache(this.bodies) : super(Directory.systemTemp.path);
   final Map<String, String?> bodies; // null body = the download failed
   @override
-  Future<CachedBody> get(String url, {required Duration maxAge, bool force = false}) async {
+  Future<CachedBody> get(String url, {required Duration maxAge, bool force = false, bool Function(String body)? accept}) async {
     final b = bodies[url];
     if (b == null) throw ConnectorException('The provider has a temporary problem. Try again later.', offline: true);
     return CachedBody(b, DateTime.now(), fromCache: false);
