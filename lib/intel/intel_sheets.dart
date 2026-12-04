@@ -623,6 +623,15 @@ class _Details extends ConsumerWidget {
                   ),
                 ),
               ]),
+              if (rasterOverlays.any((o) => o.$1 == def.id))
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(tr('Draw below my maps')),
+                  subtitle: Text(tr('Below your project (WMP) layers and imported files, above PDF maps. Also on the exported map.')),
+                  value: rasterBelowMaps(s.options, def.id),
+                  onChanged: (v) => ctl.setOption(def.id, belowMapsKey(def.id), v ? 'on' : 'off'),
+                ),
               for (final n in r.notes) Text('· ${tr(n)}', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
               if (r.bytes > 0)
                 Text('· ${(r.bytes / 1024).round()} KB ${tr(r.fromCache ? 'from the phone cache' : 'downloaded')}',

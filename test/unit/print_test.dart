@@ -151,6 +151,29 @@ void main() {
       expect(((base['sources'] as Map)['u-ann'] as Map)['data'], isNot(fc));
     });
 
+    test('layers set below the user\'s maps go above the PDF maps, below project layers; parts each get a source', () {
+      final withMaps = <String, Object?>{
+        ...base,
+        'layers': [
+          {'id': 'background', 'type': 'background'},
+          {'id': 'ovl-1-image', 'type': 'raster'},
+          {'id': 'anchor-below-maps', 'type': 'background'},
+          {'id': 'wmp-a-0', 'type': 'fill'},
+          {'id': 'u-fire-heat', 'type': 'heatmap', 'source': 'u-fire'},
+        ],
+      };
+      final s = printStyle(withMaps, rasters: const [
+        PrintRaster.tiles('landcover', 'https://x/{z}/{x}/{y}.png'),
+        PrintRaster.tiles('pippib', 'https://a/{bbox-epsg-3857}\nhttps://b/{bbox-epsg-3857}', belowMaps: true),
+        PrintRaster.tiles('rain', 'https://r/{z}/{x}/{y}.png', belowMaps: true),
+      ]);
+      expect([for (final l in s['layers'] as List) (l as Map)['id']], [
+        'background', 'ovl-1-image', 'anchor-below-maps', 'print-pippib', 'print-pippib~1', 'print-rain', 'wmp-a-0',
+        'print-landcover', 'u-fire-heat',
+      ]);
+      expect(((s['sources'] as Map)['print-pippib~1'] as Map)['tiles'], ['https://b/{bbox-epsg-3857}']);
+    });
+
     test('hidden annotations stay hidden on paper', () {
       final s = printStyle(base, annotationsVisible: false);
       expect([for (final l in s['layers'] as List) (l as Map)['id']], ['background', 'u-fire-heat']);

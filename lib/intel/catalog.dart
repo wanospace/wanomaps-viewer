@@ -95,6 +95,12 @@ final rasterOverlays = <(String id, int maxZoom, String attribution)>[
   ('rain', kImergMaxZoom, 'Rain: NASA GPM IMERG / GIBS'),
 ];
 
+/// Option key: the data layer is drawn below the user's own maps (project layers, imported files).
+String belowMapsKey(String id) => '$id.below';
+
+/// Whether data layer [id] is drawn below the user's own maps.
+bool rasterBelowMaps(Map<String, String> options, String id) => options[belowMapsKey(id)] == 'on';
+
 /// Lowest zoom at which a raster overlay is requested (some services draw nothing below it).
 int rasterMinZoom(String id) => govLayer(id)?.minZoom ?? 0;
 

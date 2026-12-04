@@ -21,10 +21,18 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _url = String.fromEnvironment('SUPABASE_URL');
 const _key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+
+/// Google OAuth *Web* client ID (public, not a secret): the one entered in Supabase ▸ Authentication ▸
+/// Providers ▸ Google. With it, Android signs in natively: Google's own account sheet names the app
+/// ("WanoMaps") and no browser opens. Without it the browser flow below is used.
+const _googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+bool get _nativeGoogle => _googleWebClientId.isNotEmpty && !kIsWeb && Platform.isAndroid;
+bool _googleReady = false;
 
 /// Deep link the browser returns to after Google sign-in, email confirmation or password reset.
 /// Must be listed in Supabase ▸ Authentication ▸ URL Configuration ▸ Redirect URLs.
@@ -166,10 +174,31 @@ class AccountController extends Notifier<AccountState> {
         // ask the server first, so a provider that is not switched on yet gives a clear message
         // instead of an error page in the browser
         if (await _googleEnabled() == false) throw AccountException('Google sign-in is not switched on yet.');
+        if (_nativeGoogle) return _nativeGoogleSignIn();
         final ok = await _c.auth.signInWithOAuth(OAuthProvider.google,
             redirectTo: kAuthRedirect, authScreenLaunchMode: LaunchMode.externalApplication);
         if (!ok) throw AccountException('The sign-in page could not be opened.');
       });
+
+  /// Android account sheet → Google ID token → Supabase session. The token's audience is the Web
+  /// client ID, which Supabase accepts because it is the provider's client ID.
+  Future<void> _nativeGoogleSignIn() async {
+    final g = GoogleSignIn.instance;
+    if (!_googleReady) {
+      await g.initialize(serverClientId: _googleWebClientId);
+      _googleReady = true;
+    }
+    final GoogleSignInAccount account;
+    try {
+      account = await g.authenticate();
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return; // closed the sheet
+      throw AccountException('Google sign-in failed: ${e.description ?? e.code.name}');
+    }
+    final idToken = account.authentication.idToken;
+    if (idToken == null) throw AccountException('Google did not return a sign-in token.');
+    await _c.auth.signInWithIdToken(provider: OAuthProvider.google, idToken: idToken);
+  }
 
   Future<void> sendPasswordReset(String email) =>
       _guard(() => _c.auth.resetPasswordForEmail(email.trim(), redirectTo: kAuthRedirect));
@@ -184,7 +213,11 @@ class AccountController extends Notifier<AccountState> {
         await _c.from('profiles').update({'display_name': name.trim()}).eq('id', _c.auth.currentUser!.id);
       });
 
-  Future<void> signOut() => _guard(() => _c.auth.signOut());
+  Future<void> signOut() => _guard(() async {
+        await _c.auth.signOut();
+        // forget the Google account choice too, so the next sign-in can pick another account
+        if (_googleReady) await GoogleSignIn.instance.signOut();
+      });
 
   /// Deletes the login and profile on the server, then signs out here. Files on the phone stay.
   Future<void> deleteAccount() => _guard(() async {

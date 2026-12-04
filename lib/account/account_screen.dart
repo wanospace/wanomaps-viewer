@@ -22,7 +22,7 @@ const kMemberBenefits = kMemberLimits
 
 /// Asks a guest to sign up. Returns true when they are a member afterwards.
 Future<bool> requireMember(BuildContext context, WidgetRef ref, String reason) async {
-  if (ref.read(accountProvider).isMember) return true;
+  if (!kMemberLimits || ref.read(accountProvider).isMember) return true;
   final go = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(

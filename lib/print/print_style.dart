@@ -8,11 +8,17 @@ library;
 
 import 'dart:convert';
 
+/// A raster layer's tile template, or several joined by newlines when the server needs the layer
+/// drawn in parts (each part is its own map source, drawn in order).
+List<String> splitTileTemplates(String tiles) => tiles.split('\n');
+
 class PrintRaster {
-  const PrintRaster.tiles(this.id, String this.tiles, {this.maxZoom = 22, this.opacity = 1, this.tileSize = 256})
+  const PrintRaster.tiles(this.id, String this.tiles,
+      {this.maxZoom = 22, this.opacity = 1, this.tileSize = 256, this.belowMaps = false})
       : imageUrl = null,
         corners = null;
-  const PrintRaster.image(this.id, String this.imageUrl, List<List<double>> this.corners, {this.opacity = 1})
+  const PrintRaster.image(this.id, String this.imageUrl, List<List<double>> this.corners,
+      {this.opacity = 1, this.belowMaps = false})
       : tiles = null,
         maxZoom = 22,
         tileSize = 256;
@@ -23,6 +29,7 @@ class PrintRaster {
   final List<List<double>>? corners; // [lon, lat] top-left, top-right, bottom-right, bottom-left
   final double opacity;
   final int tileSize;
+  final bool belowMaps; // drawn below the project layers and imported files (above PDF maps)
 }
 
 const _dropPrefixes = ['u-sel', 'u-tool', 'u-gps', 'u-route', 'u-live'];
@@ -74,21 +81,30 @@ Map<String, Object?> printStyle(
   }
   var at = layers.indexWhere((l) => l['id'] == 'u-fire-heat');
   if (at < 0) at = layers.length;
+  // rasters below the user's maps go just above the anchor (if the style has one)
+  var belowAt = layers.indexWhere((l) => l['id'] == 'anchor-below-maps') + 1;
   for (final r in rasters) {
-    final src = 'print-${r.id}';
-    sources[src] = r.tiles != null
-        ? {'type': 'raster', 'tiles': [r.tiles], 'tileSize': r.tileSize, 'maxzoom': r.maxZoom}
-        : {'type': 'image', 'url': r.imageUrl, 'coordinates': r.corners};
-    layers.insert(at++, {
-      'id': src,
-      'type': 'raster',
-      'source': src,
-      'paint': {
-        'raster-opacity': r.opacity,
-        'raster-fade-duration': 0,
-        if (r.imageUrl != null) 'raster-resampling': 'nearest',
-      },
-    });
+    // a tile layer can come in parts (one template per line), each its own source
+    final parts = r.tiles != null ? splitTileTemplates(r.tiles!) : const <String>[''];
+    for (var i = 0; i < parts.length; i++) {
+      final src = i == 0 ? 'print-${r.id}' : 'print-${r.id}~$i';
+      sources[src] = r.tiles != null
+          ? {'type': 'raster', 'tiles': [parts[i]], 'tileSize': r.tileSize, 'maxzoom': r.maxZoom}
+          : {'type': 'image', 'url': r.imageUrl, 'coordinates': r.corners};
+      final below = r.belowMaps && belowAt > 0;
+      final pos = below ? belowAt++ : at;
+      at++; // either this layer goes here, or one was inserted below this point
+      layers.insert(pos, {
+        'id': src,
+        'type': 'raster',
+        'source': src,
+        'paint': {
+          'raster-opacity': r.opacity,
+          'raster-fade-duration': 0,
+          if (r.imageUrl != null) 'raster-resampling': 'nearest',
+        },
+      });
+    }
   }
   style['layers'] = layers;
   return style;

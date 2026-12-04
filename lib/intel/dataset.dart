@@ -122,7 +122,7 @@ class LayerResult {
   final String message; // user-facing reason for error
   final List<String> notes; // per-source remarks ("NOAA-21: no file"), shown in details
   final int bytes;
-  final String? tiles; // raster layers: tile URL template to draw (null = nothing to draw)
+  final String? tiles; // raster layers: tile URL template to draw, several joined by newlines (null = nothing to draw)
   final DateTime? validTime; // raster layers: the time (or year start) the picture shows, UTC
   final Uint8List? image; // raster layers drawn from one picture (PNG) covering [grid]'s extent
   final RasterGrid? grid; // values behind [image], for reading the value at a tapped point

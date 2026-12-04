@@ -104,10 +104,15 @@ PrintSheet composeSheet({
     legend.add(LegendEntry(trf('GPS tracks ({n})', {'n': tracks}), symbol: LegendSymbol.line, color: 0xFFD81B60));
   }
 
-  for (final (name, color) in imported.take(6)) {
-    legend.add(color.isEmpty ? LegendEntry(name) : LegendEntry(name, symbol: LegendSymbol.line, color: _argb(color, 0xFF7B1FA2)));
+  // Map images (PDF maps, pictures) carry their own legend and are named after the file, which is
+  // often an internal register number: one plain line for all of them, without file names.
+  final vectors = [for (final i in imported) if (i.$2.isNotEmpty) i];
+  final images = imported.length - vectors.length;
+  for (final (name, color) in vectors.take(6)) {
+    legend.add(LegendEntry(name, symbol: LegendSymbol.line, color: _argb(color, 0xFF7B1FA2)));
   }
-  if (imported.length > 6) legend.add(LegendEntry(trf('+{n} more imported layers', {'n': imported.length - 6})));
+  if (vectors.length > 6) legend.add(LegendEntry(trf('+{n} more imported layers', {'n': vectors.length - 6})));
+  if (images > 0) legend.add(LegendEntry(images == 1 ? tr('Map image (see its own legend)') : trf('Map images ({n}, see their own legends)', {'n': images})));
 
   final on = intel.active;
   if (on.contains('firms')) {

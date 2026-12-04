@@ -81,7 +81,8 @@ class MapScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final member = ref.watch(accountProvider).isMember;
+    // with member limits off everyone counts as a member here: nothing is switched off when signed out
+    final member = !kMemberLimits || ref.watch(accountProvider).isMember;
     final locked = ref.watch(lockedFilesProvider);
     final open = ref.watch(openProjectProvider);
     final project = open != null && locked.contains(projectKey(open)) ? null : open;
@@ -520,7 +521,16 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   /// Raster intelligence layers (land cover, rain): added, replaced or removed on the live map.
   final _rasterUrl = <String, String>{};
   final _rasterOpacity = <String, double>{};
+  final _rasterBelow = <String, bool>{}; // drawn below the user's maps (see kBelowMapsAnchor)
   bool _rasterBusy = false, _rasterAgain = false;
+
+  /// The style layer right above the "below my maps" anchor: data layers put below the user's maps
+  /// are added below it.
+  String _firstAboveAnchor() {
+    final ids = [for (final l in built.style['layers'] as List) (l as Map)['id'] as String];
+    final i = ids.indexOf(kBelowMapsAnchor);
+    return i >= 0 && i + 1 < ids.length ? ids[i + 1] : 'u-fire-heat';
+  }
 
   Future<void> _pushRasters() async {
     final c = controller;
@@ -544,18 +554,24 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
               : r.tiles ?? (pic != null && g != null ? 'img:${identityHashCode(pic)}:${g.west},${g.north}' : null);
           final layer = 'intel-$id', source = 'intel-$id-src';
           final opacity = s.opacityOf(id);
-          if (_rasterUrl[id] != want) {
+          final belowMaps = rasterBelowMaps(s.options, id);
+          if (_rasterUrl[id] != want || (want != null && _rasterBelow[id] != belowMaps)) {
             if (_rasterUrl.containsKey(id)) {
-              await c.removeLayer(layer);
-              await c.removeSource(source);
+              final n = _rasterUrl[id]!.startsWith('img:') ? 1 : splitTileTemplates(_rasterUrl[id]!).length;
+              for (var i = 0; i < n; i++) {
+                await c.removeLayer(i == 0 ? layer : '$layer~$i');
+                await c.removeSource(i == 0 ? source : '$source~$i');
+              }
               _rasterUrl.remove(id);
             }
             if (want != null) {
+              // place it below the next data layer above it in the same group (above or below the
+              // user's maps), otherwise at the top of its group
               final above = [
                 for (final (o, _, _) in rasterOverlays.skipWhile((x) => x.$1 != id).skip(1))
-                  if (_rasterUrl.containsKey(o)) 'intel-$o',
+                  if (_rasterUrl.containsKey(o) && _rasterBelow[o] == belowMaps) 'intel-$o',
               ];
-              final below = above.isNotEmpty ? above.first : 'u-fire-heat';
+              final below = above.isNotEmpty ? above.first : (belowMaps ? _firstAboveAnchor() : 'u-fire-heat');
               if (want.startsWith('img:')) {
                 await c.addImageSource(
                   source,
@@ -573,28 +589,38 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                   RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0, rasterResampling: 'nearest'),
                 );
               } else {
-                await c.addSource(
-                  source,
-                  RasterSourceProperties(
-                    tiles: [want],
-                    tileSize: rasterTileSize(id).toDouble(),
-                    minzoom: rasterMinZoom(id).toDouble(),
-                    maxzoom: maxZoom.toDouble(),
-                    attribution: attribution,
-                  ),
-                );
-                await c.addRasterLayer(
-                  source,
-                  layer,
-                  RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0),
-                  belowLayerId: below,
-                );
+                // parts in order, each below the previous: the first part is on top and named
+                // like the layer, so layers above can still be placed relative to it
+                final parts = splitTileTemplates(want);
+                for (var i = 0; i < parts.length; i++) {
+                  final src = i == 0 ? source : '$source~$i', lay = i == 0 ? layer : '$layer~$i';
+                  await c.addSource(
+                    src,
+                    RasterSourceProperties(
+                      tiles: [parts[i]],
+                      tileSize: rasterTileSize(id).toDouble(),
+                      minzoom: rasterMinZoom(id).toDouble(),
+                      maxzoom: maxZoom.toDouble(),
+                      attribution: i == 0 ? attribution : null,
+                    ),
+                  );
+                  await c.addRasterLayer(
+                    src,
+                    lay,
+                    RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0),
+                    belowLayerId: i == 0 ? below : (i == 1 ? layer : '$layer~${i - 1}'),
+                  );
+                }
               }
               _rasterUrl[id] = want;
               _rasterOpacity[id] = opacity;
+              _rasterBelow[id] = belowMaps;
             }
           } else if (want != null && _rasterOpacity[id] != opacity) {
-            await c.setLayerProperties(layer, RasterLayerProperties(rasterOpacity: opacity));
+            final n = want.startsWith('img:') ? 1 : splitTileTemplates(want).length;
+            for (var i = 0; i < n; i++) {
+              await c.setLayerProperties(i == 0 ? layer : '$layer~$i', RasterLayerProperties(rasterOpacity: opacity));
+            }
             _rasterOpacity[id] = opacity;
           }
         }
@@ -1080,7 +1106,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     _landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     ref.listen(intelProvider, (a, b) {
       if (a?.results['firms'] != b.results['firms'] || a?.active != b.active || a?.opacity != b.opacity) _pushFire();
-      if (a?.results != b.results || a?.active != b.active || a?.opacity != b.opacity) _pushRasters();
+      if (a?.results != b.results || a?.active != b.active || a?.opacity != b.opacity || a?.options != b.options) _pushRasters();
     });
     final gps = ref.watch(locationProvider);
     final rec = ref.watch(recorderProvider);
@@ -1745,7 +1771,8 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       if (!s.active.contains(id)) continue;
       final r = s.resultOf(id), g = r.grid, pic = r.image;
       if (r.tiles != null) {
-        rasters.add(PrintRaster.tiles(id, r.tiles!, maxZoom: maxZoom, opacity: s.opacityOf(id), tileSize: rasterTileSize(id)));
+        rasters.add(PrintRaster.tiles(id, r.tiles!,
+            maxZoom: maxZoom, opacity: s.opacityOf(id), tileSize: rasterTileSize(id), belowMaps: rasterBelowMaps(s.options, id)));
       } else if (pic != null && g != null) {
         final f = File(p.join(tmp.path, 'print-$id.png'))..writeAsBytesSync(pic);
         rasters.add(
@@ -1754,7 +1781,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
             [g.east, g.north],
             [g.east, g.south],
             [g.west, g.south],
-          ], opacity: s.opacityOf(id)),
+          ], opacity: s.opacityOf(id), belowMaps: rasterBelowMaps(s.options, id)),
         );
       }
     }
@@ -1862,6 +1889,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
         _images.clear();
         _rasterUrl.clear();
         _rasterOpacity.clear();
+        _rasterBelow.clear();
         _restoringStyle = true;
         try {
           await c.setStyle(styleString);

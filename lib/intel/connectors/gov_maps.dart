@@ -12,6 +12,8 @@ import '../dataset.dart';
 import '../http_cache.dart' show kIntelUserAgent;
 
 const kSatuPeta = 'https://kspservices.big.go.id/satupeta/rest/services/PUBLIK';
+/// Ditjen Planologi Kehutanan geoportal (the maps behind SIGAP's interactive map).
+const kPlanologi = 'https://geoportal.planologi.kehutanan.go.id/server/rest/services/Peta_Interaktif_2026';
 const kSigapWms = 'https://sigap.kehutanan.go.id/sigap-forge-2026/geoserver/ows';
 
 enum GovService { arcgis, wms }
@@ -43,8 +45,10 @@ class GovLayer {
   final String layers; // ArcGIS layer ids "16" / "27,50", or WMS layer name
   final String? sld; // WMS: style sent with the request (the service's default style is unusable)
   final String? sldLabels; // WMS: the same style with company names drawn by the server
-  /// ArcGIS: `dynamicLayers` JSON drawn by the server, without / with company names.
-  final String Function(bool labels)? dynamic;
+  /// ArcGIS: `dynamicLayers` JSON drawn by the server, without / with company names. Several parts
+  /// when one request would be too long for the server (it refuses URLs over about 8,000 characters):
+  /// each part is drawn as its own tile layer.
+  final List<String> Function(bool labels)? dynamic;
   final String? labelField; // attribute shown as a label on the map (company name); null: no labels
   final List<(String, int)> legend; // class label, ARGB
   final bool outline; // legend draws outlines (boundaries without fill)
@@ -67,9 +71,10 @@ class GovLayer {
     const px = kGovTileSize;
     switch (service) {
       case GovService.arcgis:
+        final base = '$url/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=$px,$px&format=png32&transparent=true&f=image';
         final dyn = dynamic;
-        return '$url/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=$px,$px&format=png32&transparent=true&f=image'
-            '${dyn == null ? '&layers=show:$layers' : '&dynamicLayers=${Uri.encodeQueryComponent(dyn(withLabels))}'}';
+        if (dyn == null) return '$base&layers=show:$layers';
+        return [for (final part in dyn(withLabels)) '$base&dynamicLayers=${Uri.encodeQueryComponent(part)}'].join('\n');
       case GovService.wms:
         final style = withLabels ? (sldLabels ?? sld) : sld;
         return '$url?service=WMS&version=1.1.1&request=GetMap&layers=$layers&styles=&srs=EPSG:3857'
@@ -191,20 +196,23 @@ List<int> _rgba(int argb, [int alpha = 255]) => [(argb >> 16) & 255, (argb >> 8)
 /// ArcGIS `dynamicLayers`: the server draws [ids] with our own symbols, and with [labelField] as a
 /// label when [labels] is true.
 String _arcDynamic(List<(List<int> ids, Map<String, Object?> symbol)> groups,
-    {required bool labels, String? labelField, int labelColor = 0xFF222222}) {
+    {required bool labels, String? labelField, Map<int, String> labelFieldOf = const {}, int labelColor = 0xFF222222}) {
   final out = <Map<String, Object?>>[];
   for (final (ids, symbol) in groups) {
     for (final id in ids) {
+      // the server answers with an empty picture for the whole request if a field is missing in
+      // one layer, so layers that name the company differently get their own field
+      final field = labelFieldOf[id] ?? labelField;
       out.add({
         'id': id,
         'source': {'type': 'mapLayer', 'mapLayerId': id},
         'drawingInfo': {
           'renderer': {'type': 'simple', 'symbol': symbol},
-          'showLabels': labels && labelField != null,
-          if (labels && labelField != null)
+          'showLabels': labels && field != null,
+          if (labels && field != null)
             'labelingInfo': [
               {
-                'labelExpression': '[$labelField]',
+                'labelExpression': '[$field]',
                 'labelPlacement': 'esriServerPolygonPlacementAlwaysHorizontal',
                 'useCodedValues': false,
                 'symbol': {
@@ -236,12 +244,16 @@ Map<String, Object?> _fill(int argb, int outlineArgb) => {
       'outline': {'type': 'esriSLS', 'style': 'esriSLSSolid', 'color': _rgba(outlineArgb), 'width': 0.8},
     };
 
+/// Oil palm regency layers that name the company in another field than `nama_prsh`.
+const _palmNameField = {38: 'nama_perus', 48: 'name_obj', 49: 'name_obj'};
+
 const _pbphRules = [
   ('*HT*', '#7CB342', '#33691E'),
   ('*HA*', '#1E88E5', '#0D47A1'),
 ];
 
 const _satuPetaLicence = 'Public government data (Kebijakan Satu Peta, BIG); cite the source. Not a legal document.';
+const _planologiLicence = 'Public government data (Kementerian Kehutanan, Ditjen Planologi Kehutanan); cite the source. Not a legal document.';
 const _sigapLicence = 'Public government data (KLHK SIGAP); cite the source. Not a legal document.';
 
 final govLayers = <GovLayer>[
@@ -339,42 +351,61 @@ final govLayers = <GovLayer>[
   GovLayer(
     def: const DatasetDef(
       id: 'pippib',
-      name: 'PIPPIB 2026 period I, revision (no new permits)',
+      name: 'PIPPIB 2026 period II (no new permits)',
       category: DataCategory.permits,
       kind: DataKind.reference,
       type: DataType.polygons,
       description: 'The Indicative Map for the Suspension of New Permits (PIPPIB): primary natural forest, peatland and '
-          'conservation/protection forest where no new permits are issued. From KLHK SIGAP.',
-      provider: 'Kementerian Kehutanan / KLHK via SIGAP (pippib_2026_i_250k_rev)',
-      license: _sigapLicence,
+          'conservation/protection forest where no new permits are issued. Tap an area to read its category, the '
+          'clarification route and the decree.',
+      provider: 'Kementerian Kehutanan, Ditjen Planologi Kehutanan (geoportal, PIPPIB_2026_II_AR_250K)',
+      license: _planologiLicence,
       coverage: 'Indonesia',
       resolution: '1:250,000',
-      period: '2026 period I, revision (Kepmen Kehutanan No. 2438 Tahun 2026)',
+      period: '2026 period II (Kepmen Kehutanan No. 9336 Tahun 2026)',
       updateFrequency: 'Twice a year (new period)',
       limitations: [
         'Indicative map at 1:250,000 — boundaries are approximate; the decree and its attachments are the legal reference.',
-        'Period II of 2026 is listed on SIGAP but its map service draws almost nothing yet; the app shows the newest '
-            'period that draws and will switch once period II does.',
         'Drawn from zoom level 5.',
       ],
       sourceUrl: 'https://sigap.kehutanan.go.id',
     ),
-    service: GovService.wms,
-    url: kSigapWms,
-    layers: 'pippib_2026_i_250k_rev',
-    sld: _polySld('pippib_2026_i_250k_rev', 'pippib', [
-      ('*GAMBUT*', '#E17F7F', '#B23B3B'),
-      ('*PRIMER*', '#2E7D32', '#1B5E20'),
-      ('*KAWASAN*', '#00A884', '#00695C'),
-    ], elseFill: '#9E9E9E'),
+    service: GovService.arcgis,
+    url: '$kPlanologi/PIPPIB_AR_250K/MapServer',
+    layers: '0',
+    dynamic: (_) => [
+      jsonEncode([
+        {
+          'id': 0,
+          'source': {'type': 'mapLayer', 'mapLayerId': 0},
+          'drawingInfo': {
+            'renderer': {
+              'type': 'uniqueValue',
+              'field1': 'PIPPIB',
+              'uniqueValueInfos': [
+                {'value': 'PIPPIB GAMBUT', 'symbol': _fill(0xFFE17F7F, 0xFFB23B3B)},
+                {'value': 'PIPPIB PRIMER', 'symbol': _fill(0xFF2E7D32, 0xFF1B5E20)},
+                {'value': 'PIPPIB KAWASAN', 'symbol': _fill(0xFF00A884, 0xFF00695C)},
+              ],
+            },
+          },
+        },
+      ]),
+    ],
     minZoom: 5,
     legend: const [
       ('Peatland', 0xFFE17F7F),
       ('Primary natural forest', 0xFF2E7D32),
       ('Conservation and protection forest', 0xFF00A884),
     ],
-    fields: const {'pippib': 'Category', 'remark': 'Legal basis'},
-    attribution: 'PIPPIB 2026-I rev.: KLHK SIGAP',
+    // identify answers with the field aliases
+    fields: const {
+      'Kategori PIPPIB': 'Category',
+      'Indikasi Areal': 'Indication',
+      'Mekanisme Klarifikasi': 'Clarification',
+      'Catatan': 'Legal basis',
+    },
+    attribution: 'PIPPIB 2026-II: Kementerian Kehutanan (Planologi)',
     theme: 'PIPPIB',
   ),
   GovLayer(
@@ -448,7 +479,7 @@ final govLayers = <GovLayer>[
     service: GovService.arcgis,
     url: '$kSatuPeta/PERIZINAN_DAN_PERTANAHAN/MapServer',
     layers: '4',
-    dynamic: (labels) => _arcDynamic([([4], _outline(0xFFA900E6, 1.5))], labels: labels, labelField: 'nmoprt', labelColor: 0xFF3C005A),
+    dynamic: (labels) => [_arcDynamic([([4], _outline(0xFFA900E6, 1.5))], labels: labels, labelField: 'nmoprt', labelColor: 0xFF3C005A)],
     labelField: 'nmoprt',
     outline: true,
     legend: const [('Mining permit boundary', 0xFFA900E6)],
@@ -492,10 +523,22 @@ final govLayers = <GovLayer>[
     service: GovService.arcgis,
     url: '$kSatuPeta/PERIZINAN_DAN_PERTANAHAN/MapServer',
     layers: '26',
-    dynamic: (labels) => _arcDynamic([
-      ([for (var i = 28; i <= 49; i++) i], _fill(0xFF734C00, 0xFF4E3400)),
-      ([for (var i = 51; i <= 57; i++) i], _fill(0xFFFFAA00, 0xFFB37400)),
-    ], labels: labels, labelField: 'nama_prsh', labelColor: 0xFF4E2A00),
+    // 29 regency layers: one request would be about 30,000 characters, so they go in parts of at
+    // most 7 (each part ~7,000 characters), grouped by region.
+    dynamic: (labels) => [
+      for (final ids in const [
+        [36, 37, 38, 39], // East Kalimantan
+        [40, 41, 42, 43, 44, 45, 46], // Riau
+        [47, 48, 49], // Riau (Siak), West Sulawesi
+        [28, 29, 30, 31, 32, 33, 34], // Papua, location permits
+        [35, 51, 52, 53, 54, 55, 56], // Papua
+        [57],
+      ])
+        _arcDynamic([
+          ([for (final i in ids) if (i < 50) i], _fill(0xFF734C00, 0xFF4E3400)),
+          ([for (final i in ids) if (i > 50) i], _fill(0xFFFFAA00, 0xFFB37400)),
+        ], labels: labels, labelField: 'nama_prsh', labelFieldOf: _palmNameField, labelColor: 0xFF4E2A00),
+    ],
     labelField: 'nama_prsh',
     legend: const [
       ('Location permit (izin lokasi)', 0xFF734C00),
@@ -503,7 +546,15 @@ final govLayers = <GovLayer>[
     ],
     fields: const {
       'nama_prsh': 'Company',
+      'nama_perus': 'Company',
+      'name_obj': 'Company',
       'grp_usaha': 'Business group',
+      'group_usah': 'Business group',
+      'name_grp': 'Business group',
+      'sk_ilok': 'Location permit no.',
+      'sk': 'Decree no.',
+      'luassk_ilo': 'Area in permit (ha)',
+      'luas_sk': 'Area in permit (ha)',
       'nmr_sk_il': 'Location permit no.',
       'tgl_sk_il': 'Location permit date',
       'luas_sk_il': 'Area in permit (ha)',
@@ -512,10 +563,85 @@ final govLayers = <GovLayer>[
       'luas_sk_iu': 'Area in permit (ha)',
       'status': 'Status',
       'kabupaten': 'Regency',
+      'kab': 'Regency',
     },
     attribution: 'Plantation permits: BIG Satu Peta',
     theme: 'Oil Palm Permits',
   ),
+  GovLayer(
+    def: const DatasetDef(
+      id: 'hgu-palm',
+      name: 'HGU and oil palm cover (all Indonesia)',
+      category: DataCategory.permits,
+      kind: DataKind.reference,
+      type: DataType.polygons,
+      description: 'Plantation land titles (HGU) and oil palm cover for all of Indonesia, from the government\'s '
+          'indicative overlap map PITTI (Kepmenko Ekon No. 134 Tahun 2022): HGU with oil palm, HGU with other crops, and '
+          'oil palm outside any HGU, inside or outside the forest area. Tap an area to read its category, scheme and '
+          'regency.',
+      provider: 'Kemenko Perekonomian / BIG via Satu Peta (PITTI HGU dan Tutupan Kelapa Sawit)',
+      license: _satuPetaLicence,
+      coverage: 'Indonesia',
+      resolution: 'Indicative map',
+      period: 'PITTI, Kepmenko Ekon No. 134 Tahun 2022',
+      updateFrequency: 'Irregular',
+      limitations: [
+        'Indicative: drawn to find overlaps between maps, not a legal boundary of a title or permit.',
+        'No company names: the HGU holders are not published in this map.',
+        'Oil palm cover is mapped from imagery of its time; newer planting or clearing is not shown.',
+        'Drawn from zoom level 7.',
+      ],
+      sourceUrl: 'https://tanahair.indonesia.go.id',
+    ),
+    service: GovService.arcgis,
+    url: '$kSatuPeta/PERENCANAAN_RUANG/MapServer',
+    layers: '98',
+    dynamic: (_) => [_pittiDynamic],
+    legend: const [
+      ('HGU with oil palm cover', 0xFFE67800),
+      ('HGU with other cover', 0xFFA05AC8),
+      ('Oil palm cover outside HGU', 0xFFFFCD3C),
+    ],
+    fields: const {
+      'ktgr_ktdsn': 'Category',
+      'skema': 'Scheme',
+      'tipologi': 'Typology',
+      'luas_pitti': 'Area (ha)',
+      'wadmkk': 'Regency',
+      'wadmpr': 'Province',
+      'dsr_hukum': 'Legal basis',
+    },
+    attribution: 'HGU and oil palm cover: PITTI, BIG Satu Peta',
+    theme: 'HGU and Oil Palm Cover',
+    minZoom: 7,
+  ),
 ];
+
+/// PITTI HGU / oil palm, coloured by category (the service's own style colours only one class).
+final _pittiDynamic = () {
+  Map<String, Object?> fill(int argb, int outline) => {
+        'type': 'esriSFS',
+        'style': 'esriSFSSolid',
+        'color': _rgba(argb, 130),
+        'outline': {'type': 'esriSLS', 'style': 'esriSLSSolid', 'color': _rgba(outline), 'width': 0.5},
+      };
+  final hguPalm = fill(0xFFE67800, 0xFF964600), hguOther = fill(0xFFA05AC8, 0xFF64328C), palm = fill(0xFFFFCD3C, 0xFFAA8200);
+  final infos = [
+    for (final w in ['di luar', 'dalam']) ...[
+      {'value': 'HGU dengan Tutupan Kelapa Sawit $w Kawasan Hutan', 'symbol': hguPalm},
+      {'value': 'HGU dengan Tutupan Non Kelapa Sawit $w Kawasan Hutan', 'symbol': hguOther},
+      {'value': 'Tutupan Kelapa Sawit Non HGU $w Kawasan Hutan', 'symbol': palm},
+    ],
+  ];
+  return jsonEncode([
+    {
+      'id': 98,
+      'source': {'type': 'mapLayer', 'mapLayerId': 98},
+      'drawingInfo': {
+        'renderer': {'type': 'uniqueValue', 'field1': 'ktgr_ktdsn', 'uniqueValueInfos': infos},
+      },
+    },
+  ]);
+}();
 
 GovLayer? govLayer(String id) => govLayers.where((l) => l.id == id).firstOrNull;

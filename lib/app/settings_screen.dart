@@ -16,7 +16,7 @@ import '../projects/projects_screen.dart' show humanBytes;
 import 'settings.dart';
 import './i18n.dart';
 
-const kAppVersion = '0.14.0';
+const kAppVersion = '0.15.0';
 
 final _storageProvider = FutureProvider.autoDispose<int>((ref) async {
   final docs = await getApplicationDocumentsDirectory();
@@ -575,7 +575,8 @@ class _AboutPage extends StatelessWidget {
           ]),
         ),
       const _Header('What\'s new'),
-      for (final (i, r) in kReleases.indexed)
+      // only the newest version; older notes stay in whats_new.dart and docs/
+      for (final (i, r) in kReleases.take(1).indexed)
         ExpansionTile(
           initiallyExpanded: i == 0,
           shape: const Border(),

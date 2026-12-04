@@ -28,7 +28,7 @@ const kFeatures = [
   'Offline maps: WMP projects, georeferenced PDF maps and imported GIS files, with layers, legends and labels.',
   'GPS: your position and direction, markers with photos, measuring distance and area, drawing, and track recording with elevation.',
   'Map intelligence: fire hotspots (NASA FIRMS), rain now, monthly rainfall, land cover, weather forecast and hillshade.',
-  'Government maps: hydrogeology, PIPPIB, forest concessions (PBPH), mining and oil palm permits, with company names.',
+  'Government maps: hydrogeology, PIPPIB, forest concessions (PBPH), mining and oil palm permits with company names, and HGU and oil palm cover for all Indonesia.',
   'Tap the map to read every data layer at that point.',
   'Print to a georeferenced PDF with title, legend, scale, grid and north arrow.',
   'Export markers, drawings and tracks to GPX, KML, KMZ and GeoJSON.',
@@ -36,6 +36,16 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.15.0', 'HGU and oil palm for all Indonesia, PIPPIB period II, layer order', [
+    (NoteKind.added, 'HGU and oil palm cover for all of Indonesia (PITTI, Kepmenko Ekon No. 134/2022): HGU with oil palm, HGU with other crops, and oil palm outside HGU.'),
+    (NoteKind.added, 'Draw a data layer below your own maps: in the layer details, switch on "Draw below my maps" to put it under your WMP layers and imported files (above PDF maps). Also on the exported map.'),
+    (NoteKind.improved, 'PIPPIB now shows 2026 period II (Kepmen Kehutanan No. 9336 Tahun 2026), from the Ministry of Forestry geoportal.'),
+    (NoteKind.improved, "Google sign-in can use the phone's own Google account sheet."),
+    (NoteKind.improved, "What's new shows only the latest version."),
+    (NoteKind.fixed, 'Oil palm permits did not draw: the request was too long for the server; it is now sent in parts, with company names in every regency.'),
+    (NoteKind.fixed, 'Fire detections could not be switched on when signed out.'),
+    (NoteKind.fixed, 'Printed legend: PDF maps are no longer listed by their file name.'),
+  ]),
   Release('0.14.0', 'Company names on permit maps, track elevation, clean map view', [
     (NoteKind.added, 'Company names on forest concession, mining and oil palm permit maps; switch them off in the layer details. They are printed on the exported map too.'),
     (NoteKind.added, 'Track elevation: lowest and highest point, climb and descent, and an elevation profile for every saved track.'),

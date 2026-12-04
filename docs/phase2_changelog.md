@@ -1,5 +1,22 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.15.0 — HGU & oil palm for all Indonesia, PIPPIB period II, layer order, fixes
+- **Oil palm permits drew nothing**: one `dynamicLayers` request for the 29 regency layers was ~30,000
+  characters and Satu Peta answers HTTP 400 above ~8,000. A tile layer can now come in parts (templates joined by
+  newlines, `splitTileTemplates`), each its own map/print source; oil palm goes in 6 parts. Kutai Timur names the
+  company `nama_perus` and Mamuju `name_obj` (a missing field blanks the whole request): per-layer label fields.
+- **HGU and oil palm cover, all Indonesia** (`hgu-palm`): Satu Peta PERENCANAAN_RUANG layer 98, PITTI (Kepmenko
+  Ekon 134/2022), coloured by `ktgr_ktdsn`; no company names (not published). From zoom 7.
+- **PIPPIB 2026 period II** from the Ditjen Planologi geoportal (`Peta_Interaktif_2026/PIPPIB_AR_250K`, Kepmen
+  9336/2026) — the SIGAP GeoServer period II layers return empty images in every CRS/style. Identify answers with
+  field aliases.
+- **Draw below my maps** (`<id>.below`): data layers can sit under project layers and imported files, above PDF
+  maps, at the `anchor-below-maps` style layer; also in print.
+- **Fixes**: FIRMS could not be switched on while signed out (a leftover guard ignored `kMemberLimits`); printed
+  legend lists map images generically, not by file name; What's new shows only the latest version.
+- **Google sign-in**: native Android account sheet when `GOOGLE_WEB_CLIENT_ID` is in the build config
+  (`google_sign_in` → `signInWithIdToken`); browser flow otherwise.
+
 ## 0.14.0 — Company names on permit maps, track elevation, clean map view, About & changelog, animated opening
 - **Company-name labels** on PBPH (SLD TextSymbolizer, `namobj`), mining permits (ArcGIS `dynamicLayers`
   `labelingInfo`, `nmoprt`) and oil palm permits (`nama_prsh`). On by default; a switch in the layer details turns

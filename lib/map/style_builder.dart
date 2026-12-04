@@ -30,6 +30,9 @@ class BuiltStyle {
   final List<String> userQueryableLayerIds = [];
 }
 
+/// Style layer marking where data layers drawn "below my maps" go (see [buildProjectStyle]).
+const kBelowMapsAnchor = 'anchor-below-maps';
+
 String fileUrl(String path) => Uri.file(path).toString(); // file:///…
 
 /// [manifest]/[projectDir] may be null: the map then shows the basemap and imported data only.
@@ -101,6 +104,10 @@ BuiltStyle buildProjectStyle({
     });
     out.mapLayerIds[o.id] = [id];
   }
+
+  // Data layers the user puts below their own maps are inserted here: above the PDF maps, below
+  // project layers and imported files. An invisible layer, only a position in the stack.
+  layers.add({'id': kBelowMapsAnchor, 'type': 'background', 'layout': {'visibility': 'none'}, 'paint': {'background-opacity': 0}});
 
   if (manifest != null && projectDir != null) {
     _addProject(out, sources, layers, projectDir, manifest, styles, visibilityOverrides, labelScale);
