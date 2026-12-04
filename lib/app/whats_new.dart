@@ -36,6 +36,11 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.16.2', 'Clearer data status and sign-out', [
+    (NoteKind.fixed, 'Land cover now says "no data" when its server does not answer, instead of showing an empty map.'),
+    (NoteKind.fixed, 'Signing out without internet no longer shows an error; you are signed out on this phone.'),
+    (NoteKind.improved, 'The privacy note no longer mentions Google sign-in while it is switched off.'),
+  ]),
   Release('0.16.1', 'Phase 02: photo elevation, print legend, checked data sources', [
     (NoteKind.added, 'Photos can show the GPS elevation on the stamp (Settings, off by default; GPS height is rough).'),
     (NoteKind.fixed, 'Two photos taken in the same second no longer overwrite each other.'),

@@ -429,4 +429,8 @@ const kIndonesianData = <String, String>{
   'A printed map no longer lists a government layer in the legend or credits when its server sent nothing.': 'Peta cetak tidak lagi mencantumkan layer pemerintah di legenda atau kredit bila servernya tidak mengirim data.',
   'Your projects, photos, markers and tracks stay on this phone; they are never uploaded. The server keeps only your email and name, readable by you alone. Passwords are stored hashed by Supabase.': 'Proyek, foto, penanda dan jalur kamu tetap di HP ini dan tidak pernah diunggah. Server hanya menyimpan email dan nama kamu, dan hanya kamu yang bisa membacanya. Password disimpan dalam bentuk hash oleh Supabase.',
   'With Google, WanoMaps never sees your Google password.': 'Dengan Google, WanoMaps tidak pernah melihat password Google kamu.',
+  'Clearer data status and sign-out': 'Status data dan keluar akun lebih jelas',
+  'Land cover now says "no data" when its server does not answer, instead of showing an empty map.': 'Tutupan lahan kini menulis "tidak ada data" bila servernya tidak menjawab, bukan menampilkan peta kosong.',
+  'Signing out without internet no longer shows an error; you are signed out on this phone.': 'Keluar akun tanpa internet tidak lagi menampilkan error; kamu sudah keluar di HP ini.',
+  'The privacy note no longer mentions Google sign-in while it is switched off.': 'Catatan privasi tidak lagi menyebut login Google selama fitur itu dimatikan.',
 };

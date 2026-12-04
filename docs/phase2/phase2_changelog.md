@@ -51,3 +51,12 @@ Readiness report: [phase2_readiness.md](phase2_readiness.md), approved 4 Decembe
 | D1 Land cover probe | When Esri was down, land cover drew an empty map with a normal green pill | One small image is requested first, reusing `probeGovTiles`. On failure: red "… · no data" pill, and the layer is left out of the print legend (`drawn`). Tiles are kept for the next try. | `connectors/landcover.dart`, `map_screen.dart`, `print_content.dart` | `rain_landcover_weather_test.dart`: fails before, passes after; 136 tests pass; live check OK | Completed |
 | E1 Large WMP | Memory and time with a real large project were never measured | Measured on the emulator and the PC with the owner's Builder package (32 MB, 2,033 features): open about 9 s, +34 MB, no growth over 3 reopenings, PC import 8.9 s (mostly the display copy of 3 large polygon layers). No code change. | `performance_report.md` | — | Completed (measurement). Phone import time **requires physical device verification**. |
 | CI upkeep | `checkout@v4` and `setup-java@v4` ran on deprecated Node 20 | `checkout@v7`, `setup-java@v6`, `upload-artifact@v7` (latest majors on 4 December 2026). Steps unchanged. | `.github/workflows/ci.yml` | CI #20: green, 136 tests, no Node 20 warnings, debug APK artifact uploaded | Completed |
+
+## 0.16.2 — test release (debug-signed)
+
+Contains Tasks B and D1. Signed with the **debug key** on the owner's request, because the release keystore is not created yet. It updates over 0.16.1 normally. The first release-signed version will need the one-time reinstall described in `release_signing_guide.md`.
+
+Checks:
+- 136 tests pass.
+- Emulator: installs over 0.16.1; version 0.16.2; no crash; the privacy text is in Indonesian without Google.
+- Phone checks: none yet.
