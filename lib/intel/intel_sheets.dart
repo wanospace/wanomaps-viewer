@@ -7,7 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/settings.dart';
 import '../app/theme.dart';
+import '../app/ui.dart';
 import '../geo/geodesy.dart';
+import 'analysis.dart';
 import 'catalog.dart';
 import 'connectors/chirps.dart';
 import 'connectors/gov_maps.dart';
@@ -53,23 +55,6 @@ String rainTimeLabel(DateTime utc) {
   return '${hhmm(a)}–${hhmm(b)} ${zoneName(a.timeZoneOffset, a.timeZoneName)}';
 }
 
-/// Small outlined tag: data kind, online/offline, etc.
-class KindTag extends StatelessWidget {
-  const KindTag(this.text, {super.key, this.color});
-  final String text;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = color ?? Theme.of(context).colorScheme.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(border: Border.all(color: c.withValues(alpha: 0.6)), borderRadius: BorderRadius.circular(Tok.rSmall)),
-      child: Text(text, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c, letterSpacing: 0.2)),
-    );
-  }
-}
-
 Color kindColor(BuildContext context, DataKind k) {
   final d = Theme.of(context).extension<DataColors>()!;
   return switch (k) {
@@ -79,6 +64,44 @@ Color kindColor(BuildContext context, DataKind k) {
     DataKind.historical => d.historical,
     DataKind.reference => d.mutedText,
   };
+}
+
+/// Icon and analytic colour of a data category (colours keep their meaning: fire, water, vegetation…).
+(IconData, Color) categoryStyle(BuildContext context, DataCategory c) {
+  final w = WanoColors.of(context);
+  return switch (c) {
+    DataCategory.fire => (Icons.local_fire_department_outlined, w.fire),
+    DataCategory.rainfall => (Icons.water_drop_outlined, w.water),
+    DataCategory.flood => (Icons.flood_outlined, w.water),
+    DataCategory.geology => (Icons.landslide_outlined, w.terrain),
+    DataCategory.permits => (Icons.assignment_outlined, w.neutral),
+    DataCategory.vegetation => (Icons.forest_outlined, w.vegetation),
+    DataCategory.imagery => (Icons.satellite_alt_outlined, w.neutral),
+    DataCategory.drought => (Icons.wb_sunny_outlined, w.caution),
+    DataCategory.terrain => (Icons.terrain_outlined, w.terrain),
+    DataCategory.weather => (Icons.cloud_outlined, w.info),
+    DataCategory.plantation => (Icons.grass_outlined, w.vegetation),
+    DataCategory.admin => (Icons.account_balance_outlined, w.neutral),
+    DataCategory.company => (Icons.business_outlined, w.neutral),
+  };
+}
+
+/// Square icon tile in the category colour.
+class CategoryIcon extends StatelessWidget {
+  const CategoryIcon(this.category, {super.key, this.size = 32});
+  final DataCategory category;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = categoryStyle(context, category);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(Tok.rSmall + 2)),
+      child: Icon(icon, size: size * 0.56, color: color),
+    );
+  }
 }
 
 /// One line describing a layer's current state. "Empty" and "no data" read differently on purpose.
@@ -347,48 +370,52 @@ class _CatalogState extends ConsumerState<_Catalog> {
     for (final d in list) {
       (byCat[d.category] ??= []).add(d);
     }
-    return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-      Text(tr('Map intelligence'), style: t.titleLarge),
-      const SizedBox(height: 2),
-      Text(tr('Environmental data for your area. Only what you switch on is downloaded.'),
-          style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-      const SizedBox(height: 12),
-      Row(children: [
-        Expanded(
-          child: SegmentedButton<TimeWindow>(
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            segments: [for (final w in TimeWindow.values) ButtonSegment(value: w, label: Text(tr(w.label)))],
-            selected: {s.window},
-            onSelectionChanged: (v) => ctl.setWindow(v.first),
-          ),
-        ),
-      ]),
-      const SizedBox(height: 8),
-      DropdownButtonFormField<String>(
-        initialValue: s.areaId,
-        isDense: true,
-        decoration: InputDecoration(labelText: tr('Area'), prefixIcon: Icon(Icons.crop_free, size: 20), isDense: true),
-        items: [for (final a in AreaOfInterest.all) DropdownMenuItem(value: a.id, child: Text(a.name))],
-        onChanged: (v) => v == null ? null : ctl.setArea(v),
+    final activeCount = allDatasets.where((d) => _isActive(d, s, basemap)).length;
+    return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xl), children: [
+      SheetHeader(
+        title: tr('Map intelligence'),
+        subtitle: tr('Environmental data for your area. Only what you switch on is downloaded.'),
+        trailing: activeCount == 0 ? null : Tag(trf('{n} on', {'n': activeCount}), color: scheme.primary, filled: true),
       ),
-      const SizedBox(height: 10),
+      // context first: where and over which period the time-based data is read
+      Panel(padding: const EdgeInsets.all(Space.m), divided: false, children: [
+        DropdownButtonFormField<String>(
+          initialValue: s.areaId,
+          isDense: true,
+          decoration: InputDecoration(labelText: tr('Area'), prefixIcon: Icon(Icons.crop_free, size: 20), isDense: true),
+          items: [for (final a in AreaOfInterest.all) DropdownMenuItem(value: a.id, child: Text(a.name))],
+          onChanged: (v) => v == null ? null : ctl.setArea(v),
+        ),
+        const SizedBox(height: Space.s),
+        SegmentedButton<TimeWindow>(
+          showSelectedIcon: false,
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          segments: [for (final w in TimeWindow.values) ButtonSegment(value: w, label: Text(tr(w.label)))],
+          selected: {s.window},
+          onSelectionChanged: (v) => ctl.setWindow(v.first),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(tr('The period applies to fire detections. Rainfall and land cover have their own month or year.'),
+            style: t.bodySmall?.copyWith(fontSize: 12, color: scheme.onSurfaceVariant)),
+      ]),
+      const SizedBox(height: Space.m),
       TextField(
         controller: _q,
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(prefixIcon: Icon(Icons.search, size: 20), hintText: tr('Search datasets'), isDense: true),
       ),
-      const SizedBox(height: 8),
-      Wrap(spacing: 6, children: [
+      const SizedBox(height: Space.s),
+      Wrap(spacing: Space.s, children: [
         for (final f in _Filter.values)
           ChoiceChip(
+            showCheckmark: false,
             label: Text(tr(switch (f) { _Filter.all => 'All', _Filter.active => 'On map', _Filter.favorites => 'Favourites' })),
             selected: _filter == f,
             onSelected: (_) => setState(() => _filter = f),
           ),
       ]),
       if (list.isEmpty)
-        Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Text(tr('No dataset matches.')))),
+        StateMessage(kind: StateKind.empty, title: tr('No dataset matches.'), message: tr('Try another word or the filter "All".')),
       for (final e in byCat.entries) ...() {
         final on = e.value.where((d) => _isActive(d, s, basemap)).length;
         // Open by default when something in it is on the map, or while searching / filtering.
@@ -396,35 +423,31 @@ class _CatalogState extends ConsumerState<_Catalog> {
         final open = _open[e.key] ?? byDefault;
         return [
           InkWell(
-            borderRadius: BorderRadius.circular(Tok.rSmall),
+            borderRadius: BorderRadius.circular(Tok.r),
             onTap: () => setState(() => _open[e.key] = !open),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(2, 14, 0, 6),
+              padding: const EdgeInsets.fromLTRB(0, Space.l, 0, Space.s),
               child: Row(children: [
-                Expanded(
-                  child: Text(tr(e.key.label).toUpperCase(),
-                      style: t.labelSmall?.copyWith(color: scheme.primary, letterSpacing: 1.1, fontWeight: FontWeight.w700)),
-                ),
+                CategoryIcon(e.key, size: 30),
+                const SizedBox(width: Space.m),
+                Expanded(child: Text(tr(e.key.label), style: t.titleSmall)),
                 if (on > 0) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(8)),
-                    child: Text(trf('{n} on', {'n': on}), style: TextStyle(fontSize: 10.5, color: scheme.onPrimary, fontWeight: FontWeight.w600)),
-                  ),
-                  const SizedBox(width: 6),
+                  Tag(trf('{n} on', {'n': on}), color: scheme.primary, filled: true),
+                  const SizedBox(width: Space.s),
                 ],
-                Text('${e.value.length}', style: t.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                Text('${e.value.length}', style: t.labelMedium?.copyWith(color: scheme.onSurfaceVariant)),
                 Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: scheme.onSurfaceVariant),
               ]),
             ),
           ),
           if (open)
-            for (final d in e.value)
-              _DatasetRow(def: d, active: _isActive(d, s, basemap), onBasemap: widget.onBasemap, centre: widget.centre),
-          Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+            Panel(children: [
+              for (final d in e.value)
+                _DatasetRow(def: d, active: _isActive(d, s, basemap), onBasemap: widget.onBasemap, centre: widget.centre),
+            ]),
         ];
       }(),
-      const SizedBox(height: 16),
+      const SizedBox(height: Space.xl),
       Text(tr('More datasets (drought, peatland) are added stage by stage, each only after it works with '
           'real provider data. Your own project layers are under the Layers button.'),
           style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
@@ -447,23 +470,23 @@ class _DatasetRow extends ConsumerWidget {
     final r = s.resultOf(def.id);
     final scheme = Theme.of(context).colorScheme;
     final fav = s.favorites.contains(def.id);
-    return Card(
+    return Material(
+      type: MaterialType.transparency,
       child: InkWell(
-        borderRadius: BorderRadius.circular(Tok.r),
         onTap: () => showDatasetDetails(context, def, onBasemap: onBasemap),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          padding: const EdgeInsets.fromLTRB(Space.l, Space.m, Space.xs, Space.m),
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(tr(def.name), style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 4),
                 Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  KindTag(tr(def.kind.label), color: kindColor(context, def.kind)),
-                  KindTag(tr(def.online ? 'Online' : 'Offline')),
-                  if (b != null) KindTag(tr('Basemap')),
+                  Tag(tr(def.kind.label), color: kindColor(context, def.kind)),
+                  Tag(tr(def.online ? 'Online' : 'Offline')),
+                  if (b != null) Tag(tr('Basemap')),
                   if (accountsAvailable && (isMemberFeature(def.id) || (b != null && isMemberFeature(b.basemapId))))
-                    KindTag(tr('Member')),
+                    Tag(tr('Member')),
                   Text(def.provider.split('(').first.trim(), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
                 ]),
                 if (b == null && active && def.id != 'weather') ...[
@@ -543,39 +566,34 @@ class _Details extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final overlay = basemapDatasetFor(def.id) == null;
-    Widget row(String k, String v) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 110, child: Text(k, style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant))),
-            Expanded(child: Text(v, style: const TextStyle(fontSize: 13))),
-          ]),
-        );
-    return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-      Text(tr(def.name), style: t.titleLarge),
-      const SizedBox(height: 6),
+    Widget row(String k, String v) => MetaRow(k, v);
+    return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xl), children: [
+      SheetHeader(title: tr(def.name), subtitle: tr(def.category.label), leading: CategoryIcon(def.category, size: 36)),
       Wrap(spacing: 6, runSpacing: 4, children: [
-        KindTag(tr(def.kind.label), color: kindColor(context, def.kind)),
-        KindTag(tr(def.category.label)),
-        KindTag(tr(def.online ? 'Needs internet to refresh' : 'Offline')),
+        Tag(tr(def.kind.label), color: kindColor(context, def.kind)),
+        Tag(tr(def.online ? 'Needs internet to refresh' : 'Offline')),
       ]),
-      const SizedBox(height: 4),
+      const SizedBox(height: Space.xs),
       Text(tr(def.kind.meaning), style: t.bodySmall?.copyWith(color: kindColor(context, def.kind))),
-      const SizedBox(height: 10),
-      Text(tr(def.description)),
+      const SizedBox(height: Space.m),
+      Text(tr(def.description), style: t.bodyMedium),
+      if (def.id == 'firms' && s.active.contains('firms') && (r.status == FetchStatus.ok || r.status == FetchStatus.empty))
+        FireTrend(result: r, window: s.window),
       if (overlay && s.active.contains(def.id)) ...[
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(tr('On the map'), style: t.titleSmall)),
-                TextButton.icon(
-                  onPressed: r.status == FetchStatus.loading ? null : () => ctl.refresh(def.id, force: true),
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: Text(tr('Refresh')),
-                ),
-              ]),
+        SectionLabel(
+          tr('On the map'),
+          trailing: TextButton.icon(
+            onPressed: r.status == FetchStatus.loading ? null : () => ctl.refresh(def.id, force: true),
+            icon: const Icon(Icons.refresh, size: 18),
+            label: Text(tr('Refresh')),
+          ),
+          padding: const EdgeInsets.fromLTRB(4, Space.m, 0, Space.xs),
+        ),
+        Panel(
+          padding: const EdgeInsets.all(Space.m),
+          divided: false,
+          children: [
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(resultLine(r, def, s), style: TextStyle(color: r.status == FetchStatus.error ? scheme.error : null)),
               if (def.id == 'firms') ...[const SizedBox(height: 10), const FireLegend()],
               if (def.id == 'rain') ...[const SizedBox(height: 10), const RainLegend()],
@@ -637,10 +655,11 @@ class _Details extends ConsumerWidget {
                 Text('· ${(r.bytes / 1024).round()} KB ${tr(r.fromCache ? 'from the phone cache' : 'downloaded')}',
                     style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
             ]),
-          ),
+          ],
         ),
       ],
-      const SizedBox(height: 12),
+      SectionLabel(tr('About the data')),
+      Panel(padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s), divided: false, children: [
       row(tr('Provider'), tr(def.provider)),
       row(tr('Licence'), tr(def.license)),
       row(tr('Data type'), tr(switch (def.type) {
@@ -654,12 +673,19 @@ class _Details extends ConsumerWidget {
       row(tr('Resolution'), tr(def.resolution)),
       row(tr('Period'), tr(def.period)),
       row(tr('Updates'), tr(def.updateFrequency)),
-      if (r.fetchedAt != null) row(tr('Last download'), '${hhmm(r.fetchedAt!)} (${ago(r.fetchedAt!)})'),
-      const SizedBox(height: 10),
-      Text(tr('Limitations'), style: t.titleSmall),
-      const SizedBox(height: 4),
-      for (final l in def.limitations)
-        Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('· ${tr(l)}', style: const TextStyle(fontSize: 13))),
+      if (r.fetchedAt != null) row(tr('Last download'), '${hhmm(r.fetchedAt!)} (${agoText(r.fetchedAt!)})'),
+      ]),
+      SectionLabel(tr('Limitations')),
+      Panel(padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.m), divided: false, children: [
+        for (final l in def.limitations)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsets.only(top: 7, right: Space.s), child: Icon(Icons.circle, size: 5, color: scheme.onSurfaceVariant)),
+              Expanded(child: Text(tr(l), style: t.bodySmall)),
+            ]),
+          ),
+      ]),
       if (def.sourceUrl.isNotEmpty)
         Align(
           alignment: Alignment.centerLeft,
@@ -669,6 +695,40 @@ class _Details extends ConsumerWidget {
             label: Text(tr('Provider page')),
           ),
         ),
+    ]);
+  }
+}
+
+/// Fire detections per day over the time window, and by confidence (analysis.dart does the counting).
+class FireTrend extends StatelessWidget {
+  const FireTrend({super.key, required this.result, required this.window});
+  final LayerResult result;
+  final TimeWindow window;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = WanoColors.of(context);
+    final t = Theme.of(context).textTheme;
+    final days = dailyCounts(result.features, window.duration, DateTime.now());
+    final conf = confidenceCounts(result.features);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionLabel(tr('Detections per day')),
+      Panel(padding: const EdgeInsets.all(Space.l), divided: false, children: [
+        Row(children: [
+          Expanded(child: StatValue(value: '${result.count}', caption: trf('detections · {window}', {'window': tr(window.label)}), color: w.fire)),
+          Expanded(child: StatValue(value: '${conf['high'] ?? 0}', caption: tr('high confidence'))),
+          Expanded(child: StatValue(value: '${conf['low'] ?? 0}', caption: tr('low confidence'))),
+        ]),
+        const SizedBox(height: Space.l),
+        MiniBarChart(
+          values: [for (final d in days) d.count],
+          labels: [for (final d in days) '${d.day.day}/${d.day.month}'],
+          color: w.fire,
+        ),
+        const SizedBox(height: Space.s),
+        Text(tr('Local date of the satellite pass. The first and last day are partly outside the period, so they hold fewer passes.'),
+            style: t.bodySmall?.copyWith(fontSize: 12, color: w.muted)),
+      ]),
     ]);
   }
 }
@@ -708,8 +768,8 @@ Future<void> showFireDetection(BuildContext context, Map<String, Object?> props,
           ]),
           const SizedBox(height: 6),
           Wrap(spacing: 6, children: [
-            KindTag('Observation', color: data.observation),
-            KindTag('Confidence: $conf', color: conf == 'high' ? data.observation : (conf == 'low' ? data.mutedText : null)),
+            Tag('Observation', color: data.observation),
+            Tag('Confidence: $conf', color: conf == 'high' ? data.observation : (conf == 'low' ? data.mutedText : null)),
           ]),
           const SizedBox(height: 8),
           Text(tr('A satellite saw a hot spot in this pixel. It is not a confirmed fire — check on the ground or with '

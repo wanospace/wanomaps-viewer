@@ -9,6 +9,9 @@ import '../wmp/gpkg_geometry.dart' show GpkgGeometry;
 import '../wmp/gpkg_reader.dart';
 import '../wmp/wmp_manifest.dart';
 import '../app/i18n.dart';
+import '../app/theme.dart';
+import '../app/ui.dart';
+import '../intel/area_report_sheet.dart';
 import '../geo/geodesy.dart';
 import '../geo/spatial.dart';
 import '../userdata/annotation.dart';
@@ -125,42 +128,48 @@ class _FeatureView extends StatelessWidget {
     final inside = measure == null
         ? const <String>[]
         : [for (final m in markers) if (pointInPolygon(m.point, g.type, g.coordinates)) m.displayName];
-    return ListView(controller: controller, padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
-      if (header != null) ...[const SizedBox(height: 8), header!],
+    final c = WanoColors.of(context);
+    return ListView(controller: controller, padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xxl), children: [
+      if (header != null) ...[const SizedBox(height: Space.s), header!],
       Text(_title(layer, record), style: t.titleLarge),
-      if (subtitleField != null) Text(_fmt(record.attributes[subtitleField.name]), style: t.bodyMedium),
-      Text(layer.name, style: t.labelMedium?.copyWith(color: Theme.of(context).colorScheme.outline)),
-      if (measure != null) ...[
-        const SizedBox(height: 8),
-        SelectableText('${tr('Area')} ${formatArea(measure.area)}\n${tr('Perimeter')} ${formatDistance(measure.perimeter)}'
-            '\n${tr('Markers inside')} ${summarizeInside(inside)}'
-            '${[for (final (name, m2) in overlaps) '\n${tr('Overlap with')} $name: ${formatArea(m2)} (${_percent(m2, measure.area)})'].join()}',
-            style: t.bodyMedium),
-      ],
+      if (subtitleField != null) Text(_fmt(record.attributes[subtitleField.name]), style: t.bodyMedium?.copyWith(color: c.text2)),
+      const SizedBox(height: Space.xs),
+      Align(alignment: Alignment.centerLeft, child: Tag(layer.name, icon: Icons.layers_outlined)),
       if (problems.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.only(top: Space.m),
           child: Row(children: [
-            Icon(Icons.warning_amber_rounded, size: 18, color: Theme.of(context).colorScheme.error),
+            Icon(Icons.warning_amber_rounded, size: 18, color: c.danger),
             const SizedBox(width: 6),
             Expanded(
               child: Text('${tr('Geometry has errors: area may be wrong')} (${problems.map(tr).join(', ')})',
-                  style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
+                  style: t.bodySmall?.copyWith(color: c.danger)),
             ),
           ]),
         ),
-      const Divider(height: 24),
-      for (final f in fields)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 2, child: Text(f.label, style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.outline))),
-            Expanded(flex: 3, child: SelectableText(_fmt(record.attributes[f.name]), style: t.bodyMedium)),
-          ]),
+      if (measure != null) ...[
+        SectionLabel(tr('Measures')),
+        Panel(padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s), divided: false, children: [
+          MetaRow(tr('Area'), formatArea(measure.area)),
+          MetaRow(tr('Perimeter'), formatDistance(measure.perimeter)),
+          MetaRow(tr('Markers inside'), summarizeInside(inside)),
+          for (final (name, m2) in overlaps) MetaRow('${tr('Overlap with')} $name', '${formatArea(m2)} (${_percent(m2, measure.area)})'),
+        ]),
+        const SizedBox(height: Space.s),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.insights_outlined, size: 18),
+          label: Text(tr('Area report: fire, rainfall, terrain')),
+          onPressed: () => showAreaReport(context, name: _title(layer, record), type: g.type, coordinates: g.coordinates),
         ),
+      ],
+      if (fields.isNotEmpty) ...[
+        SectionLabel(tr('Attributes')),
+        Panel(padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s), divided: false, children: [
+          for (final f in fields) MetaRow(f.label, _fmt(record.attributes[f.name])),
+        ]),
+      ],
       if (docs.isNotEmpty) ...[
-        const Divider(height: 24),
-        Text(tr('Documents'), style: t.titleSmall),
+        SectionLabel(tr('Documents')),
         for (final d in docs)
           ListTile(
             contentPadding: EdgeInsets.zero,

@@ -6,8 +6,9 @@ import 'package:wanomaps_viewer/app/i18n_id.dart';
 
 void main() {
   test('every tr() text in the app has an Indonesian entry', () {
-    final lit = RegExp(r"'((?:[^'\\n]|\.)*)'");
-    final call = RegExp(r"\btrf?\(((?:'(?:[^'\\n]|\.)*'\s*)+)[,)]");
+    // [^'\\\n]: any character but a quote, a backslash or a line break; \\. keeps escapes like \'
+    final lit = RegExp(r"'((?:[^'\\\n]|\\.)*)'");
+    final call = RegExp(r"\btrf?\(((?:\s*'(?:[^'\\\n]|\\.)*')+)\s*[,)]");
     final missing = <String>{};
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
       for (final m in call.allMatches(f.readAsStringSync())) {

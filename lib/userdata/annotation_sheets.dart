@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../intel/area_report_sheet.dart';
 import '../app/settings.dart';
 import '../geo/geodesy.dart';
 import '../geo/spatial.dart';
@@ -333,6 +334,14 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
               for (final m in ref.watch(annotationsProvider))
                 if (m.geometryType == 'Point' && pointInPolygon(m.point, 'Polygon', [a.coordinates])) m.displayName
             ])),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.insights_outlined, size: 18),
+                label: Text(tr('Area report: fire, rainfall, terrain')),
+                onPressed: () => showAreaReport(context, name: a.displayName, type: 'Polygon', coordinates: [a.coordinates]),
+              ),
+            ),
           ],
           if (!isPoint) row('Vertices', '${a.coordinates.length}'),
           if (a.description.isNotEmpty) row('Description', a.description),

@@ -4,6 +4,8 @@ import '../overlays/overlay_item.dart';
 import '../wmp/wmp_color.dart';
 import '../wmp/wmp_manifest.dart';
 import '../app/i18n.dart';
+import '../app/theme.dart';
+import '../app/ui.dart';
 
 /// Layer tree (top → bottom, groups as in the Builder), visibility toggles, legend swatches and an
 /// opacity slider per layer. Imported files ([overlays], bottom first) can be moved up and down; the
@@ -116,18 +118,19 @@ Future<void> showLayerPanel(
                   }
               ];
           final m = manifest;
-          return ListView(controller: controller, children: [
+          return ListView(controller: controller, padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xl), children: [
+            SheetHeader(title: tr('Layers & legend'), subtitle: tr('Top of each list is drawn on top')),
             if (m != null) ...[
-              ListTile(
-                title: Text(m.legendTitle.isNotEmpty ? m.legendTitle : m.projectName,
-                    style: Theme.of(context).textTheme.titleLarge),
-                subtitle: Text('${m.layers.length} layers · top of the list is drawn on top'),
+              SectionLabel(
+                m.legendTitle.isNotEmpty ? m.legendTitle : m.projectName,
+                trailing: Tag(trf('{n} layers', {'n': m.layers.length})),
+                padding: const EdgeInsets.fromLTRB(4, Space.s, 0, Space.s),
               ),
-              ...walk(m.layerTree, 0),
+              Panel(children: walk(m.layerTree, 0)),
             ],
             if (overlays.isNotEmpty) ...[
-              ListTile(title: Text(tr('My data'), style: Theme.of(context).textTheme.titleMedium),
-                  subtitle: Text(tr('Files opened on this device · top of the list is drawn on top'))),
+              SectionLabel(tr('My data'), trailing: Tag(tr('Files opened on this device'))),
+              Panel(divided: false, children: [
               for (final (i, o) in shown.indexed) ...[
                 ListTile(
                   dense: true,
@@ -154,10 +157,11 @@ Future<void> showLayerPanel(
                   ],
                 ]),
               ],
+              ]),
             ],
             if (userLayers.isNotEmpty) ...[
-              ListTile(title: Text(tr('Created in WanoMaps'), style: Theme.of(context).textTheme.titleMedium),
-                  subtitle: Text(tr('Markers, drawings and GPS tracks'))),
+              SectionLabel(tr('Created in WanoMaps'), trailing: Tag(tr('Markers, drawings and GPS tracks'))),
+              Panel(children: [
               for (final u in userLayers)
                 SwitchListTile(
                   dense: true,
@@ -170,10 +174,10 @@ Future<void> showLayerPanel(
                   title: Text(u.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(u.subtitle),
                 ),
+              ]),
             ],
             if (m == null && overlays.isEmpty && userLayers.isEmpty)
-              ListTile(title: Text(tr('Nothing on the map yet')), subtitle: Text(tr('Open a project or file in Library.'))),
-            const SizedBox(height: 24),
+              StateMessage(kind: StateKind.empty, title: tr('Nothing on the map yet'), message: tr('Open a project or file in Workspace.')),
           ]);
         },
       ),

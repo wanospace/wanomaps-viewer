@@ -15,6 +15,8 @@ import '../gps/location.dart';
 import '../intel/intel_controller.dart';
 import '../projects/projects_screen.dart' show humanBytes;
 import 'settings.dart';
+import 'theme.dart';
+import 'ui.dart';
 import './i18n.dart';
 
 
@@ -149,31 +151,13 @@ class _Group extends StatelessWidget {
   final String? title;
 
   @override
-  Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(12, title == null ? 8 : 14, 12, 4),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (title != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-            child: Text(title!.toUpperCase(),
-                style: TextStyle(fontSize: 11.5, letterSpacing: 1.1, fontWeight: FontWeight.w700, color: s.primary)),
-          ),
-        Material(
-        color: s.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: s.outlineVariant)),
-        clipBehavior: Clip.antiAlias,
-        child: Column(children: [
-          for (final (i, c) in children.indexed) ...[
-            if (i > 0) Divider(height: 1, indent: 56, color: s.outlineVariant),
-            c,
-          ],
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.l),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (title != null) SectionLabel(title!) else const SizedBox(height: Space.l),
+          Panel(children: children),
         ]),
-      ),
-      ]),
-    );
-  }
+      );
 }
 
 class _MenuTile extends StatelessWidget {
@@ -184,10 +168,10 @@ class _MenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-        title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w600)),
+        leading: Icon(icon),
+        title: Text(tr(title)),
         subtitle: Text(tr(summary), maxLines: 2, overflow: TextOverflow.ellipsis),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: Icon(Icons.chevron_right, color: WanoColors.of(context).muted),
         onTap: onTap,
       );
 }
@@ -210,14 +194,7 @@ class _Header extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
-      child: Text(tr(text).toUpperCase(),
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.primary, letterSpacing: 1.1, fontWeight: FontWeight.w700)),
-    );
-  }
+  Widget build(BuildContext context) => SectionLabel(tr(text), padding: const EdgeInsets.fromLTRB(Space.l, Space.xl, Space.l, Space.s));
 }
 
 class _Note extends StatelessWidget {
@@ -227,7 +204,7 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: Text(tr(text), style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        child: Text(tr(text), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: WanoColors.of(context).muted)),
       );
 }
 

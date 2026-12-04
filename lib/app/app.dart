@@ -14,6 +14,9 @@ import 'whats_new.dart' show kTagline;
 
 final currentTabProvider = StateProvider<int>((ref) => 0); // the app opens on the map
 
+/// Bumped to ask the map to open Map intelligence (from the Workspace shortcut).
+final intelRequestProvider = StateProvider<int>((ref) => 0);
+
 /// Clean map view: every button hidden so the whole screen shows the map.
 final cleanMapProvider = StateProvider<bool>((ref) => false);
 
@@ -56,7 +59,7 @@ class _Shell extends ConsumerWidget {
               onDestinationSelected: (i) => ref.read(currentTabProvider.notifier).state = i,
               destinations: [
                 NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: tr('Maps')),
-                NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: tr('Library')),
+                NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: tr('Workspace')),
                 NavigationDestination(
                   icon: Icon(Icons.settings_outlined),
                   selectedIcon: Icon(Icons.settings),

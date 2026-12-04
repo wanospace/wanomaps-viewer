@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app/i18n.dart';
+import '../app/theme.dart';
+import '../app/ui.dart';
 import '../geo/geodesy.dart';
 
 /// Live camera state, updated on every camera move without rebuilding the map widget.
@@ -15,27 +17,31 @@ class CameraState {
 /// First tap: north up. Tap again while north is up: the map turns with the phone (heading up).
 /// Tap once more: back to north up.
 class CompassButton extends StatelessWidget {
-  const CompassButton({super.key, required this.camera, required this.onPressed, this.headingUp = false});
+  const CompassButton({super.key, required this.camera, required this.onPressed, this.headingUp = false, this.after = const []});
   final ValueNotifier<CameraState> camera;
   final VoidCallback onPressed;
   final bool headingUp;
+  final List<MapControl> after; // more controls drawn in the same group, under the compass
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<CameraState>(
         valueListenable: camera,
-        builder: (_, c, _) => MapRoundButton(
-          active: headingUp,
-          tooltip: headingUp
-              ? tr('Map turns with the phone (tap for north up)')
-              : c.bearing.abs() < 0.5
-                  ? tr('North up (tap to turn the map with the phone)')
-                  : trf('Reset to north ({deg}°)', {'deg': c.bearing.round()}),
-          onPressed: onPressed,
-          child: Transform.rotate(
-            angle: -c.bearing * math.pi / 180,
-            child: CustomPaint(size: const Size(26, 26), painter: _NeedlePainter(Theme.of(context).colorScheme.onSurface)),
+        builder: (_, c, _) => MapControlGroup([
+          MapControl(
+            active: headingUp,
+            tooltip: headingUp
+                ? tr('Map turns with the phone (tap for north up)')
+                : c.bearing.abs() < 0.5
+                    ? tr('North up (tap to turn the map with the phone)')
+                    : trf('Reset to north ({deg}°)', {'deg': c.bearing.round()}),
+            onPressed: onPressed,
+            icon: Transform.rotate(
+              angle: -c.bearing * math.pi / 180,
+              child: CustomPaint(size: const Size(24, 24), painter: _NeedlePainter(Theme.of(context).colorScheme.onSurface)),
+            ),
           ),
-        ),
+          ...after,
+        ]),
       );
 }
 
@@ -176,7 +182,8 @@ class MapRoundButton extends StatelessWidget {
   }
 }
 
-/// Status pill (offline, GPS state, recording…).
+/// Status pill (offline, GPS state, recording, active data layers): flat surface, hairline border,
+/// a coloured dot for the state.
 class StatusPill extends StatelessWidget {
   const StatusPill({super.key, required this.icon, required this.label, this.color, this.onTap});
   final IconData icon;
@@ -186,23 +193,25 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    final c = color ?? s.onSurface;
+    final w = WanoColors.of(context);
+    final c = color ?? w.text2;
     return Padding(
       padding: const EdgeInsets.only(right: 6, top: 6),
       child: Material(
-        color: s.surface.withValues(alpha: 0.95),
-        borderRadius: BorderRadius.circular(14),
+        color: w.surface.withValues(alpha: 0.96),
         elevation: 1,
+        shadowColor: Colors.black.withValues(alpha: 0.25),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Tok.rSmall + 2), side: BorderSide(color: w.border)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(Tok.rSmall + 2),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 14, color: c),
+              Icon(icon, size: 13, color: c),
               const SizedBox(width: 5),
-              Text(label, style: TextStyle(fontSize: 12, color: c, fontWeight: FontWeight.w500)),
+              Text(label, style: TextStyle(fontSize: 12, color: w.text, fontWeight: FontWeight.w500)),
+              if (onTap != null) ...[const SizedBox(width: 2), Icon(Icons.chevron_right, size: 14, color: w.muted)],
             ]),
           ),
         ),

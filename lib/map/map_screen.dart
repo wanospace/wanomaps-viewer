@@ -29,6 +29,7 @@ import '../gps/recorder.dart';
 import '../gps/smooth_position.dart';
 import '../gps/tracking_sheet.dart';
 import '../app/theme.dart';
+import '../app/ui.dart';
 import '../intel/catalog.dart';
 import '../intel/dataset.dart';
 import '../intel/fire_style.dart';
@@ -1098,6 +1099,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focusPending() : null);
       }
     });
+    ref.listen(intelRequestProvider, (_, _) => WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _openIntel() : null));
     ref.listen(mapTargetProvider, (_, next) {
       if (next != null && controller != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _consumeTarget() : null);
@@ -1162,17 +1164,21 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Material(
-                      elevation: 1,
-                      borderRadius: BorderRadius.circular(24),
-                      color: scheme.surface.withValues(alpha: 0.95),
+                      elevation: 2,
+                      shadowColor: Colors.black.withValues(alpha: 0.3),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(Tok.r + 2),
+                        side: BorderSide(color: WanoColors.of(context).border),
+                      ),
+                      color: scheme.surface,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: BorderRadius.circular(Tok.r + 2),
                         onTap: _search,
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+                          padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
                           child: Row(
                             children: [
-                              Icon(Icons.search, size: 22, color: scheme.primary),
+                              Icon(Icons.search, size: 21, color: WanoColors.of(context).muted),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
@@ -1187,13 +1193,15 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                                     ),
                                     Text(
                                       tr('Search places, coordinates, features'),
-                                      style: Theme.of(context).textTheme.bodySmall,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 12, color: WanoColors.of(context).muted),
                                     ),
                                   ],
                                 ),
                               ),
                               IconButton(
-                                tooltip: tr('Library'),
+                                tooltip: tr('Workspace'),
                                 icon: const Icon(Icons.folder_open_outlined),
                                 onPressed: () => ref.read(currentTabProvider.notifier).state = 1,
                               ),
@@ -1262,50 +1270,39 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                 ),
               ),
             ),
-          // ---- right column
+          // ---- right column: grouped controls (rare actions live in the More menu)
           if (!clean)
             Positioned(
               right: 12,
-              top: MediaQuery.paddingOf(context).top + 110,
+              top: MediaQuery.paddingOf(context).top + 84,
               child: Column(
                 children: [
-                  MapRoundButton(
-                    tooltip: tr('Hide buttons (clean map)'),
-                    onPressed: () => ref.read(cleanMapProvider.notifier).state = true,
-                    child: const Icon(Icons.fullscreen),
-                  ),
-                  MapRoundButton(
-                    tooltip: tr('Map intelligence'),
-                    active: intel.active.isNotEmpty,
-                    onPressed: _openIntel,
-                    child: const Icon(Icons.satellite_alt_outlined),
-                  ),
-                  MapRoundButton(
-                    tooltip: tr('Layers & legend'),
-                    onPressed: _openLayers,
-                    child: const Icon(Icons.layers_outlined),
-                  ),
-                  MapRoundButton(tooltip: tr('Basemap'), onPressed: _chooseBasemap, child: const Icon(Icons.map_outlined)),
-                  MapRoundButton(tooltip: tr('Print map (PDF)'), onPressed: _printMap, child: const Icon(Icons.print_outlined)),
-                  CompassButton(camera: camera, headingUp: _headingUp, onPressed: _compassPressed),
-                  MapRoundButton(
-                    tooltip: follow ? 'Following your location (tap to stop)' : 'My location',
-                    active: follow,
-                    onPressed: _myLocation,
-                    child: Icon(
-                      follow ? Icons.my_location : (gps.hasFix ? Icons.location_searching : Icons.location_disabled_outlined),
+                  MapControlGroup([
+                    MapControl(tooltip: tr('Layers & legend'), onPressed: _openLayers, icon: const Icon(Icons.layers_outlined)),
+                    MapControl(tooltip: tr('Basemap'), onPressed: _chooseBasemap, icon: const Icon(Icons.map_outlined)),
+                    MapControl(
+                      tooltip: tr('Map intelligence'),
+                      active: intel.active.isNotEmpty,
+                      onPressed: _openIntel,
+                      icon: const Icon(Icons.satellite_alt_outlined),
                     ),
-                  ),
-                  MapRoundButton(tooltip: tr('Zoom to data'), onPressed: _fit, child: const Icon(Icons.fit_screen_outlined)),
-                  MapRoundButton(
-                    tooltip: tr('Zoom in'),
-                    onPressed: () => controller?.animateCamera(CameraUpdate.zoomIn()),
-                    child: const Icon(Icons.add),
-                  ),
-                  MapRoundButton(
-                    tooltip: tr('Zoom out'),
-                    onPressed: () => controller?.animateCamera(CameraUpdate.zoomOut()),
-                    child: const Icon(Icons.remove),
+                    MapControl(tooltip: tr('More map actions'), onPressed: _moreActions, icon: const Icon(Icons.more_horiz)),
+                  ]),
+                  const SizedBox(height: Space.xs),
+                  CompassButton(
+                    camera: camera,
+                    headingUp: _headingUp,
+                    onPressed: _compassPressed,
+                    after: [
+                      MapControl(
+                        tooltip: follow ? tr('Following your location (tap to stop)') : tr('My location'),
+                        active: follow,
+                        onPressed: _myLocation,
+                        icon: Icon(
+                          follow ? Icons.my_location : (gps.hasFix ? Icons.location_searching : Icons.location_disabled_outlined),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1338,6 +1335,24 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 12, bottom: Space.s),
+                      child: MapControlGroup([
+                        MapControl(
+                          tooltip: tr('Zoom in'),
+                          onPressed: () => controller?.animateCamera(CameraUpdate.zoomIn()),
+                          icon: const Icon(Icons.add),
+                        ),
+                        MapControl(
+                          tooltip: tr('Zoom out'),
+                          onPressed: () => controller?.animateCamera(CameraUpdate.zoomOut()),
+                          icon: const Icon(Icons.remove),
+                        ),
+                      ]),
+                    ),
+                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
                     child: Row(
@@ -1401,6 +1416,38 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
         ],
       ),
     );
+  }
+
+  /// Rarely used map actions, kept off the screen until asked for.
+  Future<void> _moreActions() async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SheetHeader(title: tr('Map')),
+            Panel(children: [
+              for (final (id, icon, label) in [
+                ('print', Icons.print_outlined, 'Print map (PDF)'),
+                ('fit', Icons.fit_screen_outlined, 'Zoom to data'),
+                ('clean', Icons.fullscreen, 'Hide buttons (clean map)'),
+              ])
+                ListTile(leading: Icon(icon), title: Text(tr(label)), onTap: () => Navigator.pop(c, id)),
+            ]),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (pick) {
+      case 'print':
+        _printMap();
+      case 'fit':
+        _fit();
+      case 'clean':
+        ref.read(cleanMapProvider.notifier).state = true;
+    }
   }
 
   static Uint8List? _logo;
@@ -2099,11 +2146,12 @@ class _CoordChip extends StatelessWidget {
             ? lonLatToUtm(c.lon, c.lat).format()
             : '${formatCoord(c.lat, true, dms)}  ${formatCoord(c.lon, false, dms)}';
         return Material(
-          color: s.surface.withValues(alpha: 0.94),
-          borderRadius: BorderRadius.circular(10),
+          color: s.surface.withValues(alpha: 0.96),
           elevation: 1,
+          shadowColor: Colors.black.withValues(alpha: 0.25),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Tok.rSmall + 2), side: BorderSide(color: s.outlineVariant)),
           child: InkWell(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(Tok.rSmall + 2),
             onTap: onToggle,
             onLongPress: () {
               Clipboard.setData(
@@ -2126,8 +2174,8 @@ class _CoordChip extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${format.toUpperCase()} · WGS84 · z${c.zoom.toStringAsFixed(1)} · tap to switch',
-                    style: TextStyle(fontSize: 10, color: s.onSurfaceVariant),
+                    '${format.toUpperCase()} · WGS84 · z${c.zoom.toStringAsFixed(1)}',
+                    style: TextStyle(fontSize: 10, color: s.onSurfaceVariant, fontFeatures: const [ui.FontFeature.tabularFigures()]),
                   ),
                 ],
               ),
@@ -2192,9 +2240,9 @@ class _Toolbar extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: color ?? s.primary),
-              const SizedBox(height: 2),
-              Text(tr(label), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
+              Icon(icon, size: 22, color: color ?? s.onSurface),
+              const SizedBox(height: 3),
+              Text(tr(label), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: s.onSurfaceVariant)),
             ],
           ),
         ),
@@ -2202,12 +2250,13 @@ class _Toolbar extends StatelessWidget {
     );
     if (!kAllTools.any(enabled) && !recording) return const SizedBox(height: 10);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
       child: Material(
-        elevation: 1,
+        elevation: 2,
+        shadowColor: Colors.black.withValues(alpha: 0.3),
         color: s.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(Tok.r + 2),
           side: BorderSide(color: s.outlineVariant),
         ),
         child: Row(
@@ -2248,12 +2297,13 @@ class _ToolPanel extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final sel = tool.selected != null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
       child: Material(
-        elevation: 1,
+        elevation: 2,
+        shadowColor: Colors.black.withValues(alpha: 0.3),
         color: s.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(Tok.r + 2),
           side: BorderSide(color: s.outlineVariant),
         ),
         child: Padding(

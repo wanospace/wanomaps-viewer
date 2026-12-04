@@ -4,6 +4,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../app/i18n.dart';
+import '../app/theme.dart';
+import '../app/ui.dart';
 import 'print_geometry.dart';
 
 class PrintOptions {
@@ -47,54 +49,53 @@ class _PrintOptionsSheetState extends State<_PrintOptionsSheet> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    Widget row(String label, Widget control) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.s),
+          child: Row(children: [Expanded(child: Text(label, style: t.bodyMedium)), control]),
+        );
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l + MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('Print map (PDF)'), style: t.titleLarge),
-          const SizedBox(height: 4),
-          Text(tr('The area you see now, with grid, scale, north arrow, legend and date of issue. '
-              'Coordinates are embedded (GeoPDF), so GIS and map apps can place it.'),
-              style: t.bodySmall?.copyWith(color: muted)),
-          const SizedBox(height: 14),
+          SheetHeader(
+            title: tr('Print map (PDF)'),
+            subtitle: tr('The area you see now, with grid, scale, north arrow, legend and date of issue. '
+                'Coordinates are embedded (GeoPDF), so GIS and map apps can place it.'),
+          ),
           TextField(
             controller: _title,
             maxLength: 80,
-            decoration: InputDecoration(labelText: tr('Map title'), border: const OutlineInputBorder()),
+            decoration: InputDecoration(labelText: tr('Map title')),
           ),
-          const SizedBox(height: 6),
-          Text(tr('Paper'), style: t.labelLarge),
-          const SizedBox(height: 6),
-          SegmentedButton<Paper>(
-            segments: const [
-              ButtonSegment(value: Paper.a4, label: Text('A4')),
-              ButtonSegment(value: Paper.a3, label: Text('A3')),
-            ],
-            selected: {_paper},
-            onSelectionChanged: (v) => setState(() => _paper = v.first),
-          ),
-          const SizedBox(height: 12),
-          Text(tr('Orientation'), style: t.labelLarge),
-          const SizedBox(height: 6),
-          SegmentedButton<bool>(
-            segments: [
-              ButtonSegment(value: true, icon: const Icon(Icons.crop_landscape), label: Text(tr('Landscape'))),
-              ButtonSegment(value: false, icon: const Icon(Icons.crop_portrait), label: Text(tr('Portrait'))),
-            ],
-            selected: {_landscape},
-            onSelectionChanged: (v) => setState(() => _landscape = v.first),
-          ),
-          const SizedBox(height: 12),
-          Text(tr('Grid'), style: t.labelLarge),
-          const SizedBox(height: 6),
-          SegmentedButton<bool>(
-            segments: [
-              ButtonSegment(value: false, label: Text(tr('Degrees'))),
-              const ButtonSegment(value: true, label: Text('UTM')),
-            ],
-            selected: {_utm},
-            onSelectionChanged: (v) => setState(() => _utm = v.first),
-          ),
+          Panel(padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: Space.xs), children: [
+            row(tr('Paper'), SegmentedButton<Paper>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: Paper.a4, label: Text('A4')),
+                ButtonSegment(value: Paper.a3, label: Text('A3')),
+              ],
+              selected: {_paper},
+              onSelectionChanged: (v) => setState(() => _paper = v.first),
+            )),
+            row(tr('Orientation'), SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: true, icon: const Icon(Icons.crop_landscape, size: 18), tooltip: tr('Landscape')),
+                ButtonSegment(value: false, icon: const Icon(Icons.crop_portrait, size: 18), tooltip: tr('Portrait')),
+              ],
+              selected: {_landscape},
+              onSelectionChanged: (v) => setState(() => _landscape = v.first),
+            )),
+            row(tr('Grid'), SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: false, label: Text(tr('Degrees'))),
+                const ButtonSegment(value: true, label: Text('UTM')),
+              ],
+              selected: {_utm},
+              onSelectionChanged: (v) => setState(() => _utm = v.first),
+            )),
+          ]),
           const SizedBox(height: 10),
           Text(tr('The map turns north-up for printing. It needs a connection for online basemaps and layers.'),
               style: t.bodySmall?.copyWith(color: muted)),

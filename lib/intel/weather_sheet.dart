@@ -2,6 +2,7 @@
 /// as "—", never as 0.
 library;
 
+import '../app/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -67,7 +68,7 @@ class _WeatherSheetState extends ConsumerState<_WeatherSheet> {
             Expanded(child: Text(tr('Weather forecast'), style: t.titleLarge)),
             IconButton(tooltip: tr('Refresh'), onPressed: snap.connectionState == ConnectionState.done ? _reload : null, icon: const Icon(Icons.refresh)),
           ]),
-          Wrap(spacing: 6, children: [KindTag(tr('Forecast'), color: fc), KindTag(tr('Map centre'))]),
+          Wrap(spacing: 6, children: [Tag(tr('Forecast'), color: fc), Tag(tr('Map centre'))]),
           const SizedBox(height: 4),
           Text(trf('Around {lat}, {lon} (rounded to about 1 km before asking)', {
             'lat': widget.lat.toStringAsFixed(2),

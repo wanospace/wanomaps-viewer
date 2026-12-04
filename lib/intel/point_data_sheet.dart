@@ -3,6 +3,7 @@
 /// feature attributes when a project or imported feature was tapped too, so neither hides the other.
 library;
 
+import '../app/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +13,7 @@ import 'connectors/gov_maps.dart';
 import 'connectors/landcover.dart';
 import 'dataset.dart';
 import 'intel_controller.dart';
-import 'intel_sheets.dart' show KindTag, monthLabel, rainTimeLabel, agoText;
+import 'intel_sheets.dart' show monthLabel, rainTimeLabel, agoText;
 import 'point_reading.dart';
 
 /// Raster layers that can be read at a point and are on the map now.
@@ -107,7 +108,7 @@ class _Row extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              KindTag(tag, color: tag == tr('Model') ? data.model : (tag == tr('Reference') ? data.historical : data.observation)),
+              Tag(tag, color: tag == tr('Model') ? data.model : (tag == tr('Reference') ? data.historical : data.observation)),
             ]),
             const SizedBox(height: 2),
             child,

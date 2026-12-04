@@ -36,6 +36,15 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.18.0', 'Phase 04: new look, area report, fire trend', [
+    (NoteKind.improved, 'New look: calmer colours, one type scale and the same panels, tags and empty states on every screen, in light and dark mode.'),
+    (NoteKind.improved, 'Map: buttons grouped into three small controls; print, zoom to data and clean map are under the More button.'),
+    (NoteKind.improved, 'Map intelligence: area and period first, categories with icons, clearer dataset details.'),
+    (NoteKind.added, 'Area report for any polygon: fire detections inside and within 1 km and 5 km, monthly rainfall over it, and its elevation and slope, each with source and time.'),
+    (NoteKind.added, 'Fire detections per day, with high- and low-confidence counts.'),
+    (NoteKind.added, 'Workspace (was Library): shortcuts to the last map, open file and Map intelligence; search and sort projects; recent field activity.'),
+    (NoteKind.fixed, 'The "On map" and "Favourites" filters in Map intelligence had no visible label.'),
+  ]),
   Release('0.17.0', 'Phase 03: area, overlap, UTM print grid, own fields', [
     (NoteKind.added, 'Tap a project polygon to see its area and perimeter (holes subtracted, checked against QGIS).'),
     (NoteKind.added, 'Polygons list the markers inside them.'),

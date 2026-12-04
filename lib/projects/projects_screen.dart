@@ -15,6 +15,12 @@ import '../pdf/pdf_reader_screen.dart';
 import 'import_service.dart';
 import 'project_library.dart';
 import '../app/i18n.dart';
+import '../app/theme.dart';
+import '../app/ui.dart';
+import '../intel/intel_sheets.dart' show agoText;
+import '../map/map_target.dart';
+import '../userdata/annotation.dart';
+import '../userdata/providers.dart';
 
 String humanBytes(int n) {
   const units = ['B', 'KB', 'MB', 'GB'];
@@ -29,62 +35,193 @@ String humanBytes(int n) {
 
 const kOpenableExtensions = ['wmp', 'pdf', 'kml', 'kmz', 'gpx', 'geojson', 'json', 'mbtiles'];
 
-class ProjectsScreen extends ConsumerWidget {
+enum _Sort { recent, name, size }
+
+/// Workspace: shortcuts, projects (search and sort), files, recent field activity, offline basemaps.
+class ProjectsScreen extends ConsumerStatefulWidget {
   const ProjectsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final projects = ref.watch(projectsProvider).value ?? const <ProjectSummary>[];
+  ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
+}
+
+class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
+  final _q = TextEditingController();
+  _Sort _sort = _Sort.recent;
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = ref.watch(projectsProvider).value ?? const <ProjectSummary>[];
     final overlays = ref.watch(overlaysProvider).value ?? const <OverlayItem>[];
     final hasBasemaps = (ref.watch(offlineBasemapsProvider).value ?? const []).isNotEmpty;
+    final recent = [...ref.watch(annotationsProvider)]..sort((a, b) => b.modified.compareTo(a.modified));
     final mapData = overlays.where((o) => o.onMap).toList();
     final docs = overlays.where((o) => !o.onMap).toList();
-    final t = Theme.of(context).textTheme;
-    Widget header(String text) => Padding(
-          padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
-          child: Text(tr(text), style: t.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
-        );
+    final q = _q.text.trim().toLowerCase();
+    final projects = all.where((p) => q.isEmpty || '${p.name} ${p.description} ${p.author}'.toLowerCase().contains(q)).toList();
+    switch (_sort) {
+      case _Sort.recent:
+        break; // the library already lists the last opened first
+      case _Sort.name:
+        projects.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      case _Sort.size:
+        projects.sort((a, b) => b.packageSize.compareTo(a.packageSize));
+    }
+    final last = all.firstOrNull;
+    final empty = all.isEmpty && overlays.isEmpty && !hasBasemaps && recent.isEmpty;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Library'))),
-      floatingActionButton: FloatingActionButton.extended(
-        shape: const StadiumBorder(),
-        onPressed: () => openAnyFile(context, ref),
-        icon: const Icon(Icons.file_open_outlined),
-        label: Text(tr('Open file')),
-      ),
-      body: projects.isEmpty && overlays.isEmpty && !hasBasemaps
-          ? const _EmptyLibrary()
-          : ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 96), children: [
-              if (projects.isNotEmpty) header('Projects'),
-              for (final s in projects) Padding(padding: const EdgeInsets.only(bottom: 8), child: _ProjectCard(s)),
-              if (mapData.isNotEmpty) header('Maps & GPS data'),
-              for (final o in mapData) _OverlayTile(o),
-              if (docs.isNotEmpty) header('Documents'),
-              for (final o in docs) _OverlayTile(o),
-              const _OfflineBasemapsSection(),
-            ]),
+      appBar: AppBar(title: Text(tr('Workspace'))),
+      body: ListView(padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xxl), children: [
+        // shortcuts: the three things people come here for (equal height when a label wraps)
+        IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+            child: _Shortcut(
+              icon: Icons.map_outlined,
+              label: last == null ? tr('Open the map') : tr('Continue map'),
+              detail: last?.name ?? tr('No project yet'),
+              onTap: () async {
+                if (last != null && await mayOpenFile(context, ref, projectKey(last))) {
+                  openProject(ref, last);
+                } else if (last == null) {
+                  ref.read(currentTabProvider.notifier).state = 0;
+                }
+              },
+            ),
+          ),
+          const SizedBox(width: Space.s),
+          Expanded(
+            child: _Shortcut(
+              icon: Icons.file_open_outlined,
+              label: tr('Open file'),
+              detail: 'WMP · PDF · KML · GPX',
+              onTap: () => openAnyFile(context, ref),
+            ),
+          ),
+          const SizedBox(width: Space.s),
+          Expanded(
+            child: _Shortcut(
+              icon: Icons.satellite_alt_outlined,
+              label: tr('Map intelligence'),
+              detail: tr('Fire, rain, land'),
+              onTap: () {
+                ref.read(currentTabProvider.notifier).state = 0;
+                ref.read(intelRequestProvider.notifier).state++;
+              },
+            ),
+          ),
+        ])),
+        if (empty) ...[
+          const SizedBox(height: Space.xl),
+          StateMessage(
+            kind: StateKind.empty,
+            title: tr('Nothing here yet'),
+            message: tr('Open a WanoMaps project (.wmp), a PDF map or document, or GPS data (KML, KMZ, GPX, GeoJSON). '
+                'Everything is stored on this device and works offline.'),
+            action: FilledButton.icon(
+              onPressed: () => openAnyFile(context, ref),
+              icon: const Icon(Icons.file_open_outlined, size: 18),
+              label: Text(tr('Open file')),
+            ),
+          ),
+        ],
+        if (all.isNotEmpty) ...[
+          SectionLabel(
+            tr('Projects'),
+            trailing: PopupMenuButton<_Sort>(
+              tooltip: tr('Sort'),
+              initialValue: _sort,
+              onSelected: (v) => setState(() => _sort = v),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: _Sort.recent, child: Text(tr('Last opened'))),
+                PopupMenuItem(value: _Sort.name, child: Text(tr('Name'))),
+                PopupMenuItem(value: _Sort.size, child: Text(tr('Size'))),
+              ],
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(tr(switch (_sort) { _Sort.recent => 'Last opened', _Sort.name => 'Name', _Sort.size => 'Size' }),
+                    style: Theme.of(context).textTheme.labelMedium),
+                const Icon(Icons.arrow_drop_down, size: 18),
+              ]),
+            ),
+          ),
+          if (all.length > 3) ...[
+            TextField(
+              controller: _q,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(prefixIcon: const Icon(Icons.search, size: 20), hintText: tr('Search projects')),
+            ),
+            const SizedBox(height: Space.s),
+          ],
+          if (projects.isEmpty) StateMessage(kind: StateKind.empty, compact: true, title: tr('No project matches.')),
+          for (final s in projects) Padding(padding: const EdgeInsets.only(bottom: Space.s), child: _ProjectCard(s)),
+        ],
+        if (mapData.isNotEmpty) ...[
+          SectionLabel(tr('Maps & GPS data')),
+          Panel(children: [for (final o in mapData) _OverlayTile(o)]),
+        ],
+        if (docs.isNotEmpty) ...[
+          SectionLabel(tr('Documents')),
+          Panel(children: [for (final o in docs) _OverlayTile(o)]),
+        ],
+        if (recent.isNotEmpty) ...[
+          SectionLabel(tr('Recent field activity')),
+          Panel(children: [
+            for (final a in recent.take(5))
+              ListTile(
+                leading: Icon(switch (a.geometryType) {
+                  'Point' => Icons.place_outlined,
+                  'LineString' => Icons.timeline,
+                  _ => Icons.pentagon_outlined,
+                }),
+                title: Text(a.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${tr(switch (a.kind) {
+                  AnnotationKind.marker => 'Marker',
+                  AnnotationKind.drawing => 'Drawing',
+                  AnnotationKind.measurement => 'Measurement',
+                })} · ${agoText(a.modified)}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  ref.read(mapTargetProvider.notifier).state = a.geometryType == 'Point'
+                      ? MapTarget.point(a.point[0], a.point[1])
+                      : MapTarget.geometry(a.geometry);
+                  ref.read(currentTabProvider.notifier).state = 0;
+                },
+              ),
+          ]),
+        ],
+        const _OfflineBasemapsSection(),
+      ]),
     );
   }
 }
 
-class _EmptyLibrary extends StatelessWidget {
-  const _EmptyLibrary();
+class _Shortcut extends StatelessWidget {
+  const _Shortcut({required this.icon, required this.label, required this.detail, required this.onTap});
+  final IconData icon;
+  final String label, detail;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final c = WanoColors.of(context);
     final t = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.layers_outlined, size: 56, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 16),
-          Text(tr('Nothing here yet'), style: t.titleLarge),
-          const SizedBox(height: 8),
-          Text(tr('Open a WanoMaps project (.wmp), a PDF map or document, or GPS data (KML, KMZ, GPX, GeoJSON). '
-              'Everything is stored on this device and works offline.'), textAlign: TextAlign.center, style: t.bodyMedium),
-        ]),
-      ),
+    return Panel(
+      onTap: onTap,
+      padding: const EdgeInsets.all(Space.m),
+      children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, color: c.accent, size: 22),
+          const SizedBox(height: Space.s),
+          Text(label, style: t.titleSmall?.copyWith(height: 1.2), maxLines: 2, overflow: TextOverflow.ellipsis),
+          const Spacer(),
+          Text(detail, style: t.bodySmall?.copyWith(fontSize: 11.5, color: c.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ])),
+      ],
     );
   }
 }
@@ -102,10 +239,10 @@ class _OverlayTile extends ConsumerWidget {
     };
     final locked = ref.watch(lockedFilesProvider).contains(overlayKey(o));
     Future<bool> may() => mayOpenFile(context, ref, overlayKey(o));
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+    return Material(
+      type: MaterialType.transparency,
       child: ListTile(
-        leading: Icon(locked ? Icons.lock_outline : icon, color: Theme.of(context).colorScheme.primary),
+        leading: Icon(locked ? Icons.lock_outline : icon),
         title: Text(o.name, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text(locked ? '$subtitle · ${tr('locked')}' : subtitle),
         onTap: () async {
@@ -276,14 +413,10 @@ class _OfflineBasemapsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(offlineBasemapsProvider).value ?? const [];
     if (list.isEmpty) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
-        child: Text(tr('Offline basemaps'), style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
-      ),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionLabel(tr('Offline basemaps')),
       for (final b in list)
-        Card(
-          child: ListTile(
+        Panel(children: [ListTile(
             leading: const Icon(Icons.download_done),
             title: Text(b.name),
             subtitle: Text('Raster MBTiles · zoom ${b.minZoom}–${b.maxZoom}'),
@@ -313,8 +446,7 @@ class _OfflineBasemapsSection extends ConsumerWidget {
                 ref.invalidate(offlineBasemapsProvider);
               },
             ),
-          ),
-        ),
+          )]),
     ]);
   }
 }
@@ -357,15 +489,15 @@ class _ProjectCard extends ConsumerWidget {
                 const SizedBox(height: 4),
                 Text('${trf('{n} layers', {'n': s.layers})} · ${trf('{n} features', {'n': s.features})} · ${humanBytes(s.packageSize)}',
                     style: Theme.of(context).textTheme.bodySmall),
-                Wrap(spacing: 6, children: [
-                  if (s.documents > 0) Chip(label: Text('${s.documents} docs'), visualDensity: VisualDensity.compact),
-                  if (s.tilesets > 0) Chip(label: Text(tr('Offline tiles')), visualDensity: VisualDensity.compact),
+                const SizedBox(height: Space.xs),
+                Wrap(spacing: 6, runSpacing: 4, children: [
+                  if (s.lastOpened != null) Tag(trf('Opened {ago}', {'ago': agoText(s.lastOpened!)})),
+                  if (s.documents > 0) Tag('${s.documents} docs'),
+                  if (s.tilesets > 0) Tag(tr('Offline tiles'), icon: Icons.download_done),
                   if (s.problems > 0)
-                    ActionChip(
-                      avatar: const Icon(Icons.info_outline, size: 16),
-                      label: Text('${s.problems} notes'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => showReport(context, s.name, s.report),
+                    InkWell(
+                      onTap: () => showReport(context, s.name, s.report),
+                      child: Tag(trf('{n} import notes', {'n': s.problems}), icon: Icons.info_outline, color: WanoColors.of(context).info),
                     ),
                 ]),
               ]),
