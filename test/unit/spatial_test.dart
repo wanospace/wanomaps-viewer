@@ -58,4 +58,27 @@ void main() {
       expect(summarizeInside(['A', 'B', 'C'], show: 2), '3 · A, B, …');
     });
   });
+
+  group('geometry problems', () {
+    test('a valid polygon with a hole has none', () {
+      expect(geometryProblems('Polygon', [outer, hole]), isEmpty);
+      expect(geometryProblems('Polygon', [outer.sublist(0, 4)]), isEmpty, reason: 'open ring');
+    });
+
+    test('a bow tie crosses itself', () {
+      final bowTie = [[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [0.0, 1.0], [0.0, 0.0]];
+      expect(geometryProblems('Polygon', [bowTie]), {'Edges cross'});
+      expect(geometryProblems('MultiPolygon', [[outer], [bowTie]]), {'Edges cross'});
+    });
+
+    test('a ring touching itself at a vertex is reported, as GEOS does', () {
+      final touch = [[0.0, 0.0], [2.0, 0.0], [1.0, 1.0], [2.0, 2.0], [0.0, 2.0], [1.0, 1.0]];
+      expect(geometryProblems('Polygon', [touch]), {'Edges cross'});
+    });
+
+    test('too few points, repeated points ignored', () {
+      expect(geometryProblems('Polygon', [[[0.0, 0.0], [1.0, 1.0], [1.0, 1.0], [0.0, 0.0]]]), {'Ring with fewer than 3 points'});
+      expect(geometryProblems('Polygon', [[[0.0, 0.0], [1.0, 0.0], [1.0, 0.0], [1.0, 1.0]]]), isEmpty);
+    });
+  });
 }

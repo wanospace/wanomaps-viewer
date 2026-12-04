@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
@@ -38,7 +39,12 @@ Future<void> showFeatureSheet(
   } finally {
     gpkg.close();
   }
-  if (records.isEmpty || !context.mounted) return;
+  if (records.isEmpty) return;
+  // checked off the UI thread: one real polygon of 600 000 vertices takes about a second
+  final problems = [
+    for (final (_, r) in records) await Isolate.run(() => geometryProblems(r.geometry.type, r.geometry.coordinates)),
+  ];
+  if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -47,13 +53,16 @@ Future<void> showFeatureSheet(
       initialChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (_, controller) => records.length == 1
-          ? _FeatureView(records.first.$1, records.first.$2, manifest, projectDir, controller, header, markers)
+          ? _FeatureView(records.first.$1, records.first.$2, manifest, projectDir, controller, header, markers, problems.first)
           : DefaultTabController(
               length: records.length,
               child: Column(children: [
                 TabBar(isScrollable: true, tabs: [for (final (l, r) in records) Tab(text: _title(l, r))]),
                 Expanded(
-                  child: TabBarView(children: [for (final (l, r) in records) _FeatureView(l, r, manifest, projectDir, null, header, markers)]),
+                  child: TabBarView(children: [
+                    for (var i = 0; i < records.length; i++)
+                      _FeatureView(records[i].$1, records[i].$2, manifest, projectDir, null, header, markers, problems[i]),
+                  ]),
                 ),
               ]),
             ),
@@ -69,7 +78,8 @@ String _title(WmpLayer l, FeatureRecord r) {
 }
 
 class _FeatureView extends StatelessWidget {
-  const _FeatureView(this.layer, this.record, this.manifest, this.projectDir, this.controller, this.header, this.markers);
+  const _FeatureView(this.layer, this.record, this.manifest, this.projectDir, this.controller, this.header, this.markers, this.problems);
+  final Set<String> problems;
   final Widget? header;
   final List<Annotation> markers;
   final WmpLayer layer;
@@ -103,6 +113,18 @@ class _FeatureView extends StatelessWidget {
             '\n${tr('Markers inside')} ${summarizeInside(inside)}',
             style: t.bodyMedium),
       ],
+      if (problems.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(children: [
+            Icon(Icons.warning_amber_rounded, size: 18, color: Theme.of(context).colorScheme.error),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text('${tr('Geometry has errors: area may be wrong')} (${problems.map(tr).join(', ')})',
+                  style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
+            ),
+          ]),
+        ),
       const Divider(height: 24),
       for (final f in fields)
         Padding(

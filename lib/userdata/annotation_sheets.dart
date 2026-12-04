@@ -287,6 +287,8 @@ Future<AnnotationAction?> showAnnotationDetails(BuildContext context, WidgetRef 
           if (a.geometryType == 'LineString') row('Length', formatDistance(a.length)),
           if (a.geometryType == 'Polygon') ...[
             row('Area', formatArea(a.area)),
+            if (geometryProblems('Polygon', [a.coordinates]).isNotEmpty)
+              row('', tr('Geometry has errors: area may be wrong')),
             row('Perimeter', formatDistance(a.length)),
             row(tr('Markers inside'), summarizeInside([
               for (final m in ref.watch(annotationsProvider))
