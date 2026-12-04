@@ -38,3 +38,11 @@ Physical-device checks of these changes: none yet.
 | T12 Docs | — | `core_gis_status`, `field_tools_status`, `map_intelligence_status`, `performance_report`, `testing_report`, `phase3_recommendations` | `docs/phase2/` | — | Completed |
 
 Physical-device checks of Phase 02: none yet. The owner's list is in `field_tools_status.md`.
+
+## Stabilization & Production Readiness brief
+
+Readiness report: [phase2_readiness.md](phase2_readiness.md), approved 4 December 2026 (order A → B → C → D1 → E1 → CI → release).
+
+| Task | Problem | Change | Files | Checks | Status |
+|---|---|---|---|---|---|
+| A Release signing | Release APKs were signed with the debug key | Release builds use `android/key.properties` when it has all four values. Without it, they fall back to the debug key with a Gradle warning, so CI and other PCs still build. A wrong keystore path fails the build. `*.keystore` added to the root `.gitignore`. Owner guide written. | `android/app/build.gradle.kts`, `.gitignore`, `release_signing_guide.md` | No file → `CN=Android Debug` and the warning. Throwaway keystore → its certificate. Missing keystore → build fails. Debug APK builds. | Completed (build side). **Owner:** create the keystore. Testers reinstall once. |
