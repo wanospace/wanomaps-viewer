@@ -362,6 +362,13 @@ class _ToolsPage extends ConsumerWidget {
         value: s.photoPlaceName,
         onChanged: (v) => n.update((x) => x.copyWith(photoPlaceName: v)),
       ),
+      SwitchListTile(
+        secondary: const Icon(Icons.terrain_outlined),
+        title: Text(tr('Write the elevation on the photo')),
+        subtitle: Text(tr('GPS altitude, often 10–30 m off. It is always kept in the photo data (EXIF).')),
+        value: s.photoAltitude,
+        onChanged: (v) => n.update((x) => x.copyWith(photoAltitude: v)),
+      ),
     ]);
   }
 }

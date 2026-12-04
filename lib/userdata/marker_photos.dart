@@ -43,9 +43,11 @@ Future<String?> captureMarkerPhoto(BuildContext context, WidgetRef ref,
   final now = DateTime.now();
   final g = ref.read(locationProvider);
   final fix = g.position;
+  final showAlt = ref.read(settingsProvider).photoAltitude;
   final fresh = fix != null && g.status == GpsStatus.active && now.difference(fix.timestamp).inSeconds.abs() < 30;
   final stamp = gpsFix != null
-      ? GeoStamp(lon: gpsFix.$1[0], lat: gpsFix.$1[1], time: now, fromGps: true, accuracy: gpsFix.$2, title: title)
+      ? GeoStamp(lon: gpsFix.$1[0], lat: gpsFix.$1[1], time: now, fromGps: true, accuracy: gpsFix.$2, title: title,
+          altitude: fresh && fix.altitude != 0 ? fix.altitude : null, showAltitude: showAlt)
       : GeoStamp(
           lon: fresh ? fix.longitude : markerLonLat[0],
           lat: fresh ? fix.latitude : markerLonLat[1],
@@ -54,6 +56,7 @@ Future<String?> captureMarkerPhoto(BuildContext context, WidgetRef ref,
           accuracy: fresh ? fix.accuracy : null,
           altitude: fresh && fix.altitude != 0 ? fix.altitude : null,
           title: title,
+          showAltitude: showAlt,
         );
   // the name is used only when the stamp position is the one that was looked up (within ~300 m)
   String? place;
@@ -64,7 +67,7 @@ Future<String?> captureMarkerPhoto(BuildContext context, WidgetRef ref,
   final stamped = place == null
       ? stamp
       : GeoStamp(lon: stamp.lon, lat: stamp.lat, time: stamp.time, fromGps: stamp.fromGps,
-          accuracy: stamp.accuracy, altitude: stamp.altitude, title: stamp.title, place: place);
+          accuracy: stamp.accuracy, altitude: stamp.altitude, title: stamp.title, place: place, showAltitude: stamp.showAltitude);
   showDialog<void>(
     context: context,
     barrierDismissible: false,

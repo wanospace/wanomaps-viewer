@@ -420,4 +420,7 @@ const kIndonesianData = <String, String>{
   'A project package with errors is no longer installed, and no longer replaces a good copy of the same project.': 'Paket proyek yang berisi kesalahan tidak lagi dipasang, dan tidak lagi menimpa salinan bagus dari proyek yang sama.',
   'A broken answer from a data provider no longer replaces the last good data kept for offline use.': 'Jawaban rusak dari penyedia data tidak lagi menimpa data bagus terakhir yang disimpan untuk offline.',
   'About listed shapefiles, which the app cannot open yet; the list now names only formats that work.': 'Halaman Tentang menyebut shapefile, padahal aplikasi belum bisa membukanya; kini hanya format yang berfungsi yang disebut.',
+  'Elevation': 'Elevasi',
+  'Write the elevation on the photo': 'Tulis elevasi di foto',
+  'GPS altitude, often 10–30 m off. It is always kept in the photo data (EXIF).': 'Ketinggian GPS, sering meleset 10–30 m. Selalu disimpan di data foto (EXIF).',
 };

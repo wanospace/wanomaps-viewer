@@ -31,6 +31,7 @@ class AppSettings {
     this.language = 'en',
     this.photoToGallery = true,
     this.photoPlaceName = true,
+    this.photoAltitude = false,
   });
 
   final String basemap, customUrl, customName;
@@ -47,6 +48,7 @@ class AppSettings {
   /// What the Mark button does: ask | crosshair | gps.
   final String markerSource;
   final bool photoPlaceName; // marker photos: print the place name (asks OpenStreetMap Nominatim)
+  final bool photoAltitude; // marker photos: print the GPS altitude (always in EXIF)
   final bool photoToGallery; // marker photos: also save a copy to the phone gallery (album WanoMaps)
   final String language; // 'en' | 'id' (app text only; project content is shown as made)
 
@@ -74,6 +76,7 @@ class AppSettings {
     String? language,
     bool? photoToGallery,
     bool? photoPlaceName,
+    bool? photoAltitude,
   }) =>
       AppSettings(
         basemap: basemap ?? this.basemap,
@@ -89,6 +92,7 @@ class AppSettings {
         language: language ?? this.language,
         photoToGallery: photoToGallery ?? this.photoToGallery,
         photoPlaceName: photoPlaceName ?? this.photoPlaceName,
+        photoAltitude: photoAltitude ?? this.photoAltitude,
       );
 
   Map<String, Object?> toJson() => {
@@ -105,6 +109,7 @@ class AppSettings {
         'language': language,
         'photo_to_gallery': photoToGallery,
         'photo_place_name': photoPlaceName,
+        'photo_altitude': photoAltitude,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -122,6 +127,7 @@ class AppSettings {
         language: j['language'] == 'id' ? 'id' : 'en',
         photoToGallery: j['photo_to_gallery'] as bool? ?? true,
         photoPlaceName: j['photo_place_name'] as bool? ?? true,
+        photoAltitude: j['photo_altitude'] as bool? ?? false,
       );
 }
 

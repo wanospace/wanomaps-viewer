@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:test/test.dart';
+import 'package:wanomaps_viewer/userdata/geophoto.dart' show savePhoto;
 import 'package:wanomaps_viewer/userdata/geophoto_core.dart';
 
 void main() {
@@ -24,6 +25,25 @@ void main() {
     expect(gps[0x0006]!.toDouble(), closeTo(37.2, 0.05));
     expect(exif.exifIfd['DateTimeOriginal'].toString(), '2026:12:03 18:42:10');
     if (Platform.environment['GEOPHOTO_OUT'] case final out?) File(out).writeAsBytesSync(jpg);
+  });
+
+  test('two photos in the same second keep both files', () async {
+    final dir = Directory.systemTemp.createTempSync('photos');
+    final a = await savePhoto(dir.path, 'WanoMaps_20261204_101500', Uint8List.fromList([1]));
+    final b = await savePhoto(dir.path, 'WanoMaps_20261204_101500', Uint8List.fromList([2]));
+    expect(a, isNot(b));
+    expect(File(a).readAsBytesSync(), [1]);
+    expect(File(b).readAsBytesSync(), [2]);
+    dir.deleteSync(recursive: true);
+  });
+
+  test('elevation is printed only when switched on and measured by GPS', () {
+    GeoStamp s({bool show = true, bool gps = true, double? alt = 37.2}) =>
+        GeoStamp(lon: 117.38, lat: -0.74, time: DateTime(2026), fromGps: gps, altitude: alt, showAltitude: show);
+    expect(s().lines().last, 'Elevation 37 m (GPS)');
+    expect(s(show: false).lines().join(), isNot(contains('Elevation')), reason: 'off by default');
+    expect(s(gps: false).lines().join(), isNot(contains('Elevation')), reason: 'no fix: no altitude');
+    expect(s(alt: null).lines().join(), isNot(contains('Elevation')), reason: 'unknown is left out, not 0');
   });
 
   test('stamp text says where the position came from', () {

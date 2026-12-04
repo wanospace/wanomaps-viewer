@@ -19,6 +19,7 @@ class GeoStamp {
     this.altitude,
     this.title = '',
     this.place,
+    this.showAltitude = false,
   });
 
   final double lon, lat;
@@ -27,6 +28,7 @@ class GeoStamp {
   final double? accuracy, altitude; // m
   final String title; // marker name
   final String? place; // village, district, province (online lookup); null = unknown, line left out
+  final bool showAltitude; // print the GPS altitude too (setting; it is always in the EXIF data)
 
   /// Lines drawn on the photo, top to bottom.
   List<String> lines({String Function(String) tr = _same}) {
@@ -44,6 +46,7 @@ class GeoStamp {
       if (place != null && place!.trim().isNotEmpty) place!.trim(),
       '${formatPosition(lon, lat, 'dd')}  ·  ${formatPosition(lon, lat, 'dms')}',
       fromGps ? utm : '$utm  ·  ${tr('Marker position (no GPS fix)')}',
+      if (showAltitude && fromGps && altitude != null) '${tr('Elevation')} ${altitude!.round()} m (GPS)',
     ];
   }
 }

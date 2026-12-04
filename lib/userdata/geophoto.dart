@@ -61,10 +61,14 @@ Future<Uint8List> stampPhoto(Uint8List cameraJpeg, GeoStamp stamp, List<String> 
   return Isolate.run(() => encodeGeoJpeg(rgba, w, h, stamp));
 }
 
-/// Saves [jpeg] as `<dir>/<name>.jpg` (directory created when needed) and returns the path.
+/// Saves [jpeg] as `<dir>/<name>.jpg` (directory created when needed; `<name>_2.jpg`… when taken),
+/// so two photos in the same second never overwrite each other. Returns the path.
 Future<String> savePhoto(String dir, String name, Uint8List jpeg) async {
   await Directory(dir).create(recursive: true);
-  final f = File('$dir${Platform.pathSeparator}$name.jpg');
+  var f = File('$dir${Platform.pathSeparator}$name.jpg');
+  for (var i = 2; f.existsSync(); i++) {
+    f = File('$dir${Platform.pathSeparator}${name}_$i.jpg');
+  }
   await f.writeAsBytes(jpeg, flush: true);
   return f.path;
 }
