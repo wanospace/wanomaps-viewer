@@ -86,10 +86,10 @@ class MapScreen extends ConsumerWidget {
     final open = ref.watch(openProjectProvider);
     final project = open != null && locked.contains(projectKey(open)) ? null : open;
     final glyphs = ref.watch(glyphsProvider).value;
-    final overlays = [
+    final overlays = inDrawingOrder([
       for (final o in ref.watch(overlaysProvider).value ?? const <OverlayItem>[])
         if (!locked.contains(overlayKey(o))) o,
-    ];
+    ]);
     final offline = ref.watch(offlineBasemapsProvider).value ?? const <OfflineBasemap>[];
     final settings = ref.watch(settingsProvider);
     final memberBasemap = kMemberBasemaps.contains(settings.basemap);
@@ -194,6 +194,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       hiddenOverlays: ref.read(hiddenOverlaysProvider),
       visibilityOverrides: ref.read(visibilityProvider),
       labelScale: settings.labelScale,
+      opacity: ref.read(layerOpacityProvider),
     );
     styleString = jsonEncode(built.style); // encoded once, not on every rebuild
     tool.addListener(_pushTool);
@@ -1638,6 +1639,39 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     }
   }
 
+  /// Opacity of a WMP layer or imported file, from the layer panel: live on the map, and kept for
+  /// print and for the next map build.
+  void _setOpacity(String key, double opacity) {
+    ref.read(layerOpacityProvider.notifier).state = {...ref.read(layerOpacityProvider), key: opacity};
+    _applyOpacity(key, opacity);
+  }
+
+  void _applyOpacity(String key, double opacity) {
+    fadedPaint(built, key, opacity).forEach((id, paint) {
+      final (type, v) = paint;
+      final props = switch (type) {
+        'fill' => FillLayerProperties(fillOpacity: v['fill-opacity']),
+        'line' => LineLayerProperties(lineOpacity: v['line-opacity']),
+        'circle' => CircleLayerProperties(circleOpacity: v['circle-opacity'], circleStrokeOpacity: v['circle-stroke-opacity']),
+        'symbol' => SymbolLayerProperties(iconOpacity: v['icon-opacity'], textOpacity: v['text-opacity']),
+        'raster' => RasterLayerProperties(rasterOpacity: v['raster-opacity']),
+        _ => null,
+      };
+      if (props != null) controller?.setLayerProperties(id, props);
+    });
+  }
+
+  /// New drawing order of imported files: saved, then the map is rebuilt in that order (MapLibre
+  /// cannot move layers), keeping the camera where it is.
+  void _setOverlayOrder(List<OverlayItem> bottomFirst) {
+    final store = ref.read(overlayStoreProvider).value;
+    if (store == null) return;
+    store.setDrawOrder(bottomFirst);
+    final cam = camera.value;
+    ref.read(mapTargetProvider.notifier).state = MapTarget(bounds: [cam.lon, cam.lat, cam.lon, cam.lat], zoom: cam.zoom);
+    ref.invalidate(overlaysProvider);
+  }
+
   void _showNotes() => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -1665,6 +1699,9 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       overlays: widget.overlays.where((o) => o.onMap).toList(),
       overlayVisible: (id) => !ref.read(hiddenOverlaysProvider).contains(id),
       onOverlayToggle: _setOverlayVisible,
+      opacityOf: (key) => ref.read(layerOpacityProvider)[key] ?? 1,
+      onOpacity: _setOpacity,
+      onOverlayOrder: _setOverlayOrder,
       userLayers: [
         UserLayerEntry(
           icon: Icons.place_outlined,
@@ -1755,6 +1792,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   bool _restoringStyle = false, _printing = false;
 
   void _reapplyVisibility() {
+    ref.read(layerOpacityProvider).forEach(_applyOpacity);
     final active = _activeBasemap?.layerId;
     for (final id in built.basemapLayerIds) {
       controller?.setLayerVisibility(id, id == active);
@@ -1786,6 +1824,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       hiddenOverlays: ref.read(hiddenOverlaysProvider),
       visibilityOverrides: ref.read(visibilityProvider),
       labelScale: settings.labelScale,
+      opacity: ref.read(layerOpacityProvider),
     );
     final s = ref.read(intelProvider);
     final rasters = <PrintRaster>[];

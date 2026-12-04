@@ -28,6 +28,7 @@ class BuiltStyle {
   final List<String> queryableLayerIds = [];
   final List<String> basemapLayerIds = [];
   final List<String> userQueryableLayerIds = [];
+  final Map<String, (String, Map<String, num>)> fadeBase = {}; // layer id → type, opacity paint values at 100 %
 }
 
 /// Style layer marking where data layers drawn "below my maps" go (see [buildProjectStyle]).
@@ -49,6 +50,7 @@ BuiltStyle buildProjectStyle({
   Set<String> hiddenOverlays = const {},
   Map<String, bool> visibilityOverrides = const {},
   double labelScale = 1.25,
+  Map<String, double> opacity = const {}, // wmp layer uid / overlay id → 0..1, set in the layer panel
 }) {
   final out = BuiltStyle();
   final sources = <String, Object?>{};
@@ -164,6 +166,7 @@ BuiltStyle buildProjectStyle({
     out.mapLayerIds[o.id] = ids;
   }
 
+  _applyOpacity(out, layers, opacity);
   addUserLayers(out, sources, layers);
 
   out.style.addAll({
@@ -232,6 +235,49 @@ void _addProject(BuiltStyle out, Map<String, Object?> sources, List<Map<String, 
     out.mapLayerIds[layer.uid] = ids;
   }
 }
+
+/// Paint properties that fade a layer, by layer type.
+const _fadeProps = {
+  'fill': ['fill-opacity'],
+  'line': ['line-opacity'],
+  'circle': ['circle-opacity', 'circle-stroke-opacity'],
+  'symbol': ['icon-opacity', 'text-opacity'],
+  'raster': ['raster-opacity'],
+  'fill-extrusion': ['fill-extrusion-opacity'],
+  'heatmap': ['heatmap-opacity'],
+};
+
+/// Records each map layer's opacity values at 100 % in [BuiltStyle.fadeBase] and multiplies them by
+/// the user's opacity for that WMP layer or imported file.
+/// shortcut: an opacity given as an expression is left as it is; none of ours or Builder's are expressions today.
+void _applyOpacity(BuiltStyle out, List<Map<String, Object?>> layers, Map<String, double> opacity) {
+  final byId = {for (final l in layers) l['id']: l};
+  out.mapLayerIds.forEach((key, ids) {
+    for (final id in ids) {
+      final l = byId[id];
+      final type = l?['type'] as String?;
+      final props = _fadeProps[type];
+      if (l == null || props == null) continue;
+      final paint = Map<String, Object?>.from((l['paint'] as Map?) ?? const {});
+      final base = <String, num>{
+        for (final p in props)
+          if (paint[p] == null || paint[p] is num) p: (paint[p] as num?) ?? 1,
+      };
+      out.fadeBase[id] = (type!, base);
+      final k = opacity[key];
+      if (k == null || k >= 1) continue;
+      base.forEach((p, v) => paint[p] = v * k);
+      l['paint'] = paint;
+    }
+  });
+}
+
+/// Opacity paint values for every map layer of [key] at [k], from [BuiltStyle.fadeBase]: layer id →
+/// (type, values), for changing a running map.
+Map<String, (String, Map<String, num>)> fadedPaint(BuiltStyle b, String key, double k) => {
+      for (final id in b.mapLayerIds[key] ?? const <String>[])
+        if (b.fadeBase[id] case (final type, final base)) id: (type, {for (final e in base.entries) e.key: e.value * k}),
+    };
 
 /// Smallest label size drawn on the phone (px) before the user's scale is applied.
 const kMinLabelPx = 10.0;

@@ -449,4 +449,8 @@ const kIndonesianData = <String, String>{
   'Value': 'Nilai',
   'Remove field': 'Hapus kolom',
   'Add field': 'Tambah kolom',
+  'Move up': 'Naikkan',
+  'Move down': 'Turunkan',
+  'PDF map · drawn below project layers': 'Peta PDF · digambar di bawah layer proyek',
+  'Files opened on this device · top of the list is drawn on top': 'File yang dibuka di perangkat ini · yang teratas digambar paling atas',
 };

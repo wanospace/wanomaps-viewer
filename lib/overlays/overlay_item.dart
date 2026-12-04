@@ -34,6 +34,17 @@ class OverlayItem {
   String get imagePath => p.join(dir, 'map.jpg');
   String get pdfPath => p.join(dir, 'document.pdf');
   bool get onMap => kind != OverlayKind.pdf;
+  int? get drawOrder => (json['draw_order'] as num?)?.toInt(); // set in the layer panel; 0 = bottom
+}
+
+/// Overlays in drawing order, bottom first: by the order set in the layer panel, then as listed.
+/// Files never ordered (new imports) go on top.
+List<OverlayItem> inDrawingOrder(List<OverlayItem> items) {
+  final index = {for (final (i, o) in items.indexed) o.id: i};
+  return [...items]..sort((a, b) {
+      final c = (a.drawOrder ?? 1 << 30).compareTo(b.drawOrder ?? 1 << 30);
+      return c != 0 ? c : index[a.id]!.compareTo(index[b.id]!);
+    });
 }
 
 

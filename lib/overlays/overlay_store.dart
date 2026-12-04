@@ -43,6 +43,14 @@ class OverlayStore {
 
   void remove(OverlayItem item) => Directory(item.dir).deleteSync(recursive: true);
 
+  /// Saves the drawing order chosen in the layer panel ([bottomFirst]: first is drawn lowest).
+  void setDrawOrder(List<OverlayItem> bottomFirst) {
+    for (final (i, o) in bottomFirst.indexed) {
+      o.json['draw_order'] = i;
+      _writeMeta(o.dir, o.json);
+    }
+  }
+
   String _newDir() {
     final id = '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${math.Random().nextInt(1 << 20).toRadixString(36)}';
     final dir = p.join(root, id);
@@ -172,6 +180,9 @@ class HiddenOverlays extends Notifier<Set<String>> {
 }
 
 final hiddenOverlaysProvider = NotifierProvider<HiddenOverlays, Set<String>>(HiddenOverlays.new);
+
+/// Opacity chosen in the layer panel, by WMP layer uid or overlay id (missing = 100 %), for this session.
+final layerOpacityProvider = StateProvider<Map<String, double>>((ref) => {});
 
 /// Where the map should zoom next: an overlay id and its [west, south, east, north].
 /// Consumed and cleared by the map that contains that overlay (a map being replaced ignores it).

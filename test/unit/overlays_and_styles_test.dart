@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -118,5 +119,30 @@ void main() {
     expect(basemaps.any((b) => b.id == 'custom'), isFalse);
     final custom = basemapCatalogue(const BasemapSettings(customUrl: 'https://t.example/{z}/{x}/{y}.png'));
     expect(custom.firstWhere((b) => b.id == 'custom').tiles, 'https://t.example/{z}/{x}/{y}.png');
+  });
+
+  test('layer opacity fades every layer of an imported file, on the map and for print', () {
+    final dir = Directory.systemTemp.createTempSync('ovl');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/data.geojson').writeAsStringSync('{"type":"FeatureCollection","features":[]}');
+    final o = OverlayItem(dir.path, {'id': 'o1', 'name': 'x', 'kind': 'vector'});
+    Map paint(BuiltStyle b, String id) => ((b.style['layers'] as List).firstWhere((l) => l['id'] == id) as Map)['paint'] as Map;
+    final b = buildProjectStyle(basemaps: const [], activeBasemap: '', glyphs: 'g', overlays: [o], opacity: {'o1': 0.5});
+    expect(paint(b, 'ovl-o1-fill')['fill-opacity'], closeTo(0.1, 1e-9), reason: 'its own 0.2, halved');
+    expect(paint(b, 'ovl-o1-line')['line-opacity'], 0.5);
+    expect(paint(b, 'ovl-o1-point')['circle-stroke-opacity'], 0.5);
+    expect(paint(b, 'ovl-o1-label')['text-opacity'], 0.5);
+    // the live map is changed from the values at 100 %, not from the faded ones
+    final live = fadedPaint(b, 'o1', 0.25);
+    expect(live['ovl-o1-fill']!.$1, 'fill');
+    expect(live['ovl-o1-fill']!.$2['fill-opacity'], closeTo(0.05, 1e-9));
+    expect(live['ovl-o1-point']!.$2, {'circle-opacity': 0.25, 'circle-stroke-opacity': 0.25});
+    final full = buildProjectStyle(basemaps: const [], activeBasemap: '', glyphs: 'g', overlays: [o]);
+    expect(paint(full, 'ovl-o1-line').containsKey('line-opacity'), isFalse, reason: 'untouched at 100 %');
+  });
+
+  test('drawing order: as set in the layer panel, new imports on top', () {
+    OverlayItem item(String id, [int? order]) => OverlayItem('/x', {'id': id, 'name': id, 'kind': 'vector', 'draw_order': ?order});
+    expect(inDrawingOrder([item('new'), item('b', 1), item('a', 0), item('newer')]).map((o) => o.id), ['a', 'b', 'new', 'newer']);
   });
 }

@@ -5,7 +5,9 @@ import '../wmp/wmp_color.dart';
 import '../wmp/wmp_manifest.dart';
 import '../app/i18n.dart';
 
-/// Layer tree (top → bottom, groups as in the Builder), visibility toggles and legend swatches.
+/// Layer tree (top → bottom, groups as in the Builder), visibility toggles, legend swatches and an
+/// opacity slider per layer. Imported files ([overlays], bottom first) can be moved up and down; the
+/// new order is handed to [onOverlayOrder] when the panel closes, because applying it rebuilds the map.
 Future<void> showLayerPanel(
   BuildContext context, {
   required WmpManifest? manifest,
@@ -16,8 +18,13 @@ Future<void> showLayerPanel(
   bool Function(String id)? overlayVisible,
   void Function(String id, bool visible)? onOverlayToggle,
   List<UserLayerEntry> userLayers = const [],
-}) {
-  return showModalBottomSheet<void>(
+  double Function(String key)? opacityOf,
+  void Function(String key, double opacity)? onOpacity,
+  void Function(List<OverlayItem> bottomFirst)? onOverlayOrder,
+}) async {
+  final shown = overlays.reversed.toList(); // top of the list is drawn on top
+  final tuning = <String>{}; // layers whose opacity row is open
+  await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (_) => DraggableScrollableSheet(
@@ -27,6 +34,37 @@ Future<void> showLayerPanel(
       builder: (_, controller) => StatefulBuilder(
         builder: (context, setState) {
           final symbols = (styles['symbols'] as Map?)?.cast<String, dynamic>() ?? const {};
+          // the visibility switch, with an opacity button when the map can fade this layer
+          Widget switches(String key, bool value, void Function(bool) onChanged) => Row(mainAxisSize: MainAxisSize.min, children: [
+                if (onOpacity != null)
+                  IconButton(
+                    icon: Icon(tuning.contains(key) ? Icons.opacity : Icons.opacity_outlined, size: 20),
+                    tooltip: tr('Opacity'),
+                    onPressed: () => setState(() => tuning.contains(key) ? tuning.remove(key) : tuning.add(key)),
+                  ),
+                Switch(value: value, onChanged: (v) => setState(() => onChanged(v))),
+              ]);
+          Widget fader(String key, {List<Widget> extra = const []}) {
+            if (!tuning.contains(key) || onOpacity == null) return const SizedBox.shrink();
+            final v = opacityOf?.call(key) ?? 1;
+            return Padding(
+              padding: const EdgeInsets.only(left: 56, right: 8),
+              child: Row(children: [
+                Expanded(
+                  child: Slider(
+                    value: v,
+                    min: 0.1,
+                    divisions: 18,
+                    label: '${(v * 100).round()} %',
+                    onChanged: (x) => setState(() => onOpacity(key, x)),
+                  ),
+                ),
+                SizedBox(width: 44, child: Text('${(v * 100).round()} %', style: Theme.of(context).textTheme.bodySmall)),
+                ...extra,
+              ]),
+            );
+          }
+
           Widget layerTile(WmpLayer l, int depth) {
             final entry = manifest!.legend.where((e) => e.layerUid == l.uid).firstOrNull;
             final items = entry?.items ?? const [];
@@ -34,14 +72,11 @@ Future<void> showLayerPanel(
             return Padding(
               padding: EdgeInsets.only(left: 16.0 * depth),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SwitchListTile(
+                ListTile(
                   dense: true,
-                  value: visibleOf(l.uid),
-                  onChanged: (v) {
-                    onToggle(l.uid, v);
-                    setState(() {});
-                  },
-                  secondary: swatch != null
+                  onTap: () => setState(() => onToggle(l.uid, !visibleOf(l.uid))),
+                  trailing: switches(l.uid, visibleOf(l.uid), (v) => onToggle(l.uid, v)),
+                  leading: swatch != null
                       ? LegendSwatch(swatch.cast<String, dynamic>(), geometry: l.geometryType)
                       : Icon(_kindIcon(l), size: 20),
                   title: Text(entry?.label.isNotEmpty == true ? entry!.label : l.name),
@@ -51,6 +86,7 @@ Future<void> showLayerPanel(
                     if (l.description.isNotEmpty) l.description,
                   ].join(' · ')),
                 ),
+                fader(l.uid),
                 for (final it in items)
                   Padding(
                     padding: const EdgeInsets.only(left: 72, bottom: 4),
@@ -91,21 +127,33 @@ Future<void> showLayerPanel(
             ],
             if (overlays.isNotEmpty) ...[
               ListTile(title: Text(tr('My data'), style: Theme.of(context).textTheme.titleMedium),
-                  subtitle: Text(tr('Files opened on this device'))),
-              for (final o in overlays)
-                SwitchListTile(
+                  subtitle: Text(tr('Files opened on this device · top of the list is drawn on top'))),
+              for (final (i, o) in shown.indexed) ...[
+                ListTile(
                   dense: true,
-                  value: overlayVisible?.call(o.id) ?? true,
-                  onChanged: (v) {
-                    onOverlayToggle?.call(o.id, v);
-                    setState(() {});
-                  },
-                  secondary: o.kind == OverlayKind.geopdf
+                  onTap: () => setState(() => onOverlayToggle?.call(o.id, !(overlayVisible?.call(o.id) ?? true))),
+                  trailing: switches(o.id, overlayVisible?.call(o.id) ?? true, (v) => onOverlayToggle?.call(o.id, v)),
+                  leading: o.kind == OverlayKind.geopdf
                       ? const Icon(Icons.picture_as_pdf_outlined, size: 20)
                       : Icon(Icons.circle, size: 16, color: Color(parseWmpColor(o.color) ?? 0xFFE53935)),
                   title: Text(o.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(o.kind == OverlayKind.geopdf ? 'PDF map' : '${o.featureCount} features · ${o.sourceFile}'),
+                  subtitle: Text(o.kind == OverlayKind.geopdf ? tr('PDF map · drawn below project layers') : '${o.featureCount} features · ${o.sourceFile}'),
                 ),
+                fader(o.id, extra: [
+                  if (onOverlayOrder != null) ...[
+                    IconButton(
+                      icon: const Icon(Icons.arrow_upward, size: 20),
+                      tooltip: tr('Move up'),
+                      onPressed: i == 0 ? null : () => setState(() => shown.insert(i - 1, shown.removeAt(i))),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.arrow_downward, size: 20),
+                      tooltip: tr('Move down'),
+                      onPressed: i == shown.length - 1 ? null : () => setState(() => shown.insert(i + 1, shown.removeAt(i))),
+                    ),
+                  ],
+                ]),
+              ],
             ],
             if (userLayers.isNotEmpty) ...[
               ListTile(title: Text(tr('Created in WanoMaps'), style: Theme.of(context).textTheme.titleMedium),
@@ -131,6 +179,10 @@ Future<void> showLayerPanel(
       ),
     ),
   );
+  final bottomFirst = shown.reversed.toList();
+  if (onOverlayOrder != null && [for (final o in bottomFirst) o.id].join('|') != [for (final o in overlays) o.id].join('|')) {
+    onOverlayOrder(bottomFirst);
+  }
 }
 
 /// A switchable entry for data created in the Viewer (markers, tracks).
