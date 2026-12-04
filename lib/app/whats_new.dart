@@ -36,6 +36,11 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.16.1', 'Phase 02: photo elevation, print legend, checked data sources', [
+    (NoteKind.added, 'Photos can show the GPS elevation on the stamp (Settings, off by default; GPS height is rough).'),
+    (NoteKind.fixed, 'Two photos taken in the same second no longer overwrite each other.'),
+    (NoteKind.fixed, 'A printed map no longer lists a government layer in the legend or credits when its server sent nothing.'),
+  ]),
   Release('0.16.0', 'Phase 02 start: safer import, less battery, honest data', [
     (NoteKind.improved, 'Sign-in uses email only for now; Google sign-in comes back when it is ready.'),
     (NoteKind.improved, 'The map stops checking the internet connection while the app is in the background (screen off, track recording): less battery and data.'),

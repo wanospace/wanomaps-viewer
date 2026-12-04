@@ -24,3 +24,17 @@ Release checks:
 - Release APK built.
 
 Physical-device checks of these changes: none yet.
+
+## 0.16.1 — second batch (T2, T7–T12)
+
+| Task | Problem | Change | Files | Tests | Status |
+|---|---|---|---|---|---|
+| T2 Print timeout | Print stopped at the 120 s snapshot limit on the emulator | Not reproducible in the 0.16.0 release build: A3 print finished in about 5 s. The PDF was checked with GDAL (EPSG:3857, geotransform) and visually. The `libEGL no current context` log line remains and is harmless. No code change. | — | `print_test.dart`; emulator | Completed (emulator); print on a phone **requires physical device verification** |
+| T7 Camera | Elevation only in EXIF; two photos in one second overwrote each other | Optional "Elevation N m (GPS)" stamp line (setting, off by default; only with a GPS fix; never 0 when unknown). Same-second photos get `_2`, `_3`. Encode time measured (about 1.0 s for 2560×1920); left as is. | `geophoto_core.dart`, `geophoto.dart`, `marker_photos.dart`, `settings.dart`, `settings_screen.dart` | `geophoto_test.dart` (same-second test fails before the fix) | Completed; camera on a phone **requires physical device verification** |
+| T8 Print correctness | A government layer whose server failed was still in the print legend and credits | `LayerResult.drawn` is the one rule for "on the map"; used by the legend and the credits | `dataset.dart`, `print_content.dart`, `map_screen.dart` | `print_test.dart`: fails before, passes after | Completed |
+| T9 Map Intelligence | Status not checked against the live servers | Live test of all 11 connectors (paused ones included); all OK on two runs. One short BIG outage was seen and shown honestly. | `test/integration/connectors_live_test.dart` | live test | Completed; see `map_intelligence_status.md` |
+| T10 Performance | Never measured | Start-up, memory, idle network and APK size measured on the emulator | — | — | Completed (emulator); see `performance_report.md` |
+| T11 Tests | Gaps in import, cache, FIRMS, photos, print | 135 tests pass (130 at the start of Phase 02) | `test/` | — | Completed; see `testing_report.md` |
+| T12 Docs | — | `core_gis_status`, `field_tools_status`, `map_intelligence_status`, `performance_report`, `testing_report`, `phase3_recommendations` | `docs/phase2/` | — | Completed |
+
+Physical-device checks of Phase 02: none yet. The owner's list is in `field_tools_status.md`.
