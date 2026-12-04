@@ -2,8 +2,10 @@
 ///
 /// * Distances: Vincenty's inverse formula on the WGS 84 ellipsoid (mm accuracy; falls back to
 ///   the great circle on the authalic sphere for the rare nearly-antipodal non-convergence).
-/// * Areas: spherical excess on the authalic sphere (radius 6 371 007.2 m), the method used by
-///   most mobile GIS tools; the error against the true ellipsoidal area is well below 0.5 %.
+/// * Areas: equal-area mapping of the WGS 84 ellipsoid onto the authalic sphere (radius
+///   6 371 007.2 m) through the authalic latitude, then spherical excess. Matches ellipsoidal
+///   areas (QGIS) to about 0.01 % for field-sized polygons. Using the plain latitude instead
+///   overstates areas near the equator by about 0.45 %.
 /// Coordinates are `[lon, lat]` in degrees, like GeoJSON.
 library;
 
@@ -75,6 +77,15 @@ double perimeter(List<List<double>> ring) =>
 
 bool _same(List<double> a, List<double> b) => a[0] == b[0] && a[1] == b[1];
 
+const _e2 = _f * (2 - _f);
+final _e = math.sqrt(_e2);
+double _q(double sinPhi) =>
+    (1 - _e2) * (sinPhi / (1 - _e2 * sinPhi * sinPhi) - math.log((1 - _e * sinPhi) / (1 + _e * sinPhi)) / (2 * _e));
+final _qPole = _q(1);
+
+/// Sine of the authalic latitude for a geodetic latitude in degrees.
+double _sinAuthalic(double lat) => _q(math.sin(_rad(lat))) / _qPole;
+
 /// Area of a ring in m² (absolute value; ring closed automatically).
 double ringArea(List<List<double>> ring) {
   final pts = [...ring];
@@ -83,9 +94,30 @@ double ringArea(List<List<double>> ring) {
   var total = 0.0;
   for (var i = 0; i < pts.length; i++) {
     final p1 = pts[i], p2 = pts[(i + 1) % pts.length];
-    total += _rad(p2[0] - p1[0]) * (2 + math.sin(_rad(p1[1])) + math.sin(_rad(p2[1])));
+    total += _rad(p2[0] - p1[0]) * (2 + _sinAuthalic(p1[1]) + _sinAuthalic(p2[1]));
   }
   return (total * kAuthalicRadius * kAuthalicRadius / 2).abs();
+}
+
+/// Area in m² (holes subtracted) and perimeter in metres (every ring, as QGIS counts it) of a
+/// GeoJSON Polygon or MultiPolygon in WGS 84 `[lon, lat]`. Null for other types.
+({double area, double perimeter})? polygonMeasure(String type, Object? coordinates) {
+  List<List<double>> ring(Object? r) => [for (final p in r as List) [(p as List)[0].toDouble(), p[1].toDouble()]];
+  final polygons = switch (type) {
+    'Polygon' => [coordinates as List],
+    'MultiPolygon' => [for (final poly in coordinates as List) poly as List],
+    _ => null,
+  };
+  if (polygons == null) return null;
+  var area = 0.0, length = 0.0;
+  for (final poly in polygons) {
+    for (var i = 0; i < poly.length; i++) {
+      final r = ring(poly[i]);
+      area += i == 0 ? ringArea(r) : -ringArea(r); // ring 0 is the outer boundary, the rest are holes
+      length += perimeter(r);
+    }
+  }
+  return (area: math.max(0, area), perimeter: length);
 }
 
 /// Initial bearing in degrees (0 = north, clockwise) from p1 to p2.

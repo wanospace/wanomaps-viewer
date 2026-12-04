@@ -34,7 +34,7 @@ void main() {
       t.add(p);
     }
     expect(t.canFinish, isTrue);
-    expect(t.area, closeTo(1236200, 3000)); // ~1.113 km × 1.106 km at the equator
+    expect(t.area, closeTo(1230907, 100)); // 1113.19 m × 1105.74 m on the ellipsoid at the equator
     expect(t.closingSegment, greaterThan(1000));
     final g = ((t.toolFeatures()['features'] as List).single as Map)['geometry'] as Map;
     expect(g['type'], 'Polygon');

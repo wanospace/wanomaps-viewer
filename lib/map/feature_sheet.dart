@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../wmp/gpkg_reader.dart';
 import '../wmp/wmp_manifest.dart';
 import '../app/i18n.dart';
+import '../geo/geodesy.dart';
 
 const _verification = {
   'unverified': 'Unverified',
@@ -81,11 +82,19 @@ class _FeatureView extends StatelessWidget {
     final key = '${record.attributes[layer.featureKey] ?? (layer.featureKey == 'wmp_fid' ? record.wmpFid : '')}';
     final docs = [...manifest.documentsForFeature(layer.uid, key), ...manifest.documentsForLayer(layer.uid)];
     final fields = layer.popupFields.where((f) => f != titleField && f != subtitleField).toList();
+    // geometries are WGS 84 after Builder's export; another CRS would give a wrong number, so none is shown
+    final g = record.geometry;
+    final measure = g.srsId == 4326 ? polygonMeasure(g.type, g.coordinates) : null;
     return ListView(controller: controller, padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
       if (header != null) ...[const SizedBox(height: 8), header!],
       Text(_title(layer, record), style: t.titleLarge),
       if (subtitleField != null) Text(_fmt(record.attributes[subtitleField.name]), style: t.bodyMedium),
       Text(layer.name, style: t.labelMedium?.copyWith(color: Theme.of(context).colorScheme.outline)),
+      if (measure != null) ...[
+        const SizedBox(height: 8),
+        SelectableText('${tr('Area')} ${formatArea(measure.area)}\n${tr('Perimeter')} ${formatDistance(measure.perimeter)}',
+            style: t.bodyMedium),
+      ],
       const Divider(height: 24),
       for (final f in fields)
         Padding(
