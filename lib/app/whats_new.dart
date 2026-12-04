@@ -36,6 +36,16 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.17.0', 'Phase 03: area, overlap, UTM print grid, own fields', [
+    (NoteKind.added, 'Tap a project polygon to see its area and perimeter (holes subtracted, checked against QGIS).'),
+    (NoteKind.added, 'Polygons list the markers inside them.'),
+    (NoteKind.added, 'Where project polygons overlap, the details show how much of each lies in the other.'),
+    (NoteKind.added, 'A warning appears when a polygon has geometry errors, because its area may be wrong.'),
+    (NoteKind.added, 'Printed maps can carry a UTM grid with the zone written on the sheet.'),
+    (NoteKind.added, 'Markers and drawings can have your own fields (for example owner or permit number); they are exported too.'),
+    (NoteKind.added, 'Layer panel: opacity for project layers and imported files, and imported files can be moved up and down.'),
+    (NoteKind.improved, 'KML and KMZ exports now include area, perimeter and length, like GeoJSON.'),
+  ]),
   Release('0.16.3', 'Signed with the WanoMaps release key', [
     (NoteKind.improved, 'First version signed with the official WanoMaps key. Older test versions must be uninstalled once (export your markers and tracks first); later updates install normally.'),
   ]),

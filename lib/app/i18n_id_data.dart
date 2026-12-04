@@ -453,4 +453,13 @@ const kIndonesianData = <String, String>{
   'Move down': 'Turunkan',
   'PDF map · drawn below project layers': 'Peta PDF · digambar di bawah layer proyek',
   'Files opened on this device · top of the list is drawn on top': 'File yang dibuka di perangkat ini · yang teratas digambar paling atas',
+  'Phase 03: area, overlap, UTM print grid, own fields': 'Fase 03: luas, tumpang tindih, grid UTM cetak, kolom sendiri',
+  'Tap a project polygon to see its area and perimeter (holes subtracted, checked against QGIS).': 'Ketuk poligon proyek untuk melihat luas dan kelilingnya (lubang dikurangi, sudah dicek dengan QGIS).',
+  'Polygons list the markers inside them.': 'Poligon menampilkan penanda yang ada di dalamnya.',
+  'Where project polygons overlap, the details show how much of each lies in the other.': 'Jika poligon proyek tumpang tindih, detailnya menunjukkan seberapa luas bagian yang berada di poligon lain.',
+  'A warning appears when a polygon has geometry errors, because its area may be wrong.': 'Muncul peringatan jika geometri poligon bermasalah, karena luasnya mungkin salah.',
+  'Printed maps can carry a UTM grid with the zone written on the sheet.': 'Peta cetak bisa memakai grid UTM, dengan zona tertulis di lembar peta.',
+  'Markers and drawings can have your own fields (for example owner or permit number); they are exported too.': 'Penanda dan gambar bisa diberi kolom sendiri (misalnya pemilik atau nomor izin); ikut diekspor.',
+  'Layer panel: opacity for project layers and imported files, and imported files can be moved up and down.': 'Panel layer: transparansi untuk layer proyek dan file impor, dan urutan file impor bisa dinaikkan atau diturunkan.',
+  'KML and KMZ exports now include area, perimeter and length, like GeoJSON.': 'Ekspor KML dan KMZ kini menyertakan luas, keliling dan panjang, seperti GeoJSON.',
 };
