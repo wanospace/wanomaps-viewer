@@ -36,6 +36,11 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.15.3', 'Safer project import, tracks kept, honest fire data', [
+    (NoteKind.fixed, 'A damaged or hostile .wmp file could delete data on the phone during import; such files are now refused.'),
+    (NoteKind.fixed, 'A track recorded while the app was closed by the phone showed 0 m; its distance and points are restored from the saved GPS points.'),
+    (NoteKind.fixed, 'Fire detections: when some satellites could not be downloaded, the app said "no detections"; it now says data is missing.'),
+  ]),
   Release('0.15.2', 'Clear warning when a government map server fails', [
     (NoteKind.improved, 'Government maps: when the server does not answer or refuses, the layer pill turns red with "no data", so an empty map is not read as "nothing here".'),
     (NoteKind.improved, 'The app names itself with its real version to the data services.'),

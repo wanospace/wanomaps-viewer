@@ -130,6 +130,20 @@ void main() {
       expect(q.toCsv(), p.toCsv());
     });
 
+    test('a track never stopped (app killed) gets its summary back from the saved points', () {
+      final dir = Directory.systemTemp.createTempSync('trk');
+      final store = TrackStore(dir.path);
+      final t = store.create(name: 'Patrol'); // recording started: summary has 0 points
+      final t0 = DateTime.utc(2026, 12, 3);
+      final pts = [TrackPoint(t0, 0, 117), TrackPoint(t0.add(const Duration(minutes: 1)), 0.001, 117)];
+      t.pointsFile.writeAsStringSync('${pts.map((p) => p.toCsv()).join('\n')}\n'); // …then the app died
+      final listed = store.list().single;
+      expect(listed.pointCount, 2);
+      expect(listed.meters, closeTo(110.6, 0.5));
+      expect(listed.end, isNotNull);
+      dir.deleteSync(recursive: true);
+    });
+
     test('store create, summary, list, delete', () {
       final dir = Directory.systemTemp.createTempSync('trk');
       final store = TrackStore(dir.path);

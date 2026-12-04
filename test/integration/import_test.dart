@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:wanomaps_viewer/projects/import_service.dart';
@@ -32,6 +33,33 @@ void main() {
     expect(r.success, isFalse);
     expect(r.items.first.status, ImportStatus.error);
     expect(() => WmpArchive.open(p.join(fixtures, 'missing.wmp')), throwsA(isA<WmpException>()));
+  });
+
+  test('a package whose uid is a path ("../userdata") is refused and deletes nothing', () async {
+    // the fixture, re-zipped with a hostile project uid
+    final src = ZipDecoder().decodeBytes(File(p.join(fixtures, 'vectors.wmp')).readAsBytesSync());
+    final out = Archive();
+    for (final f in src) {
+      if (!f.isFile) continue;
+      var bytes = f.content as List<int>;
+      if (f.name == 'manifest.json') {
+        final m = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+        (m['project'] as Map)['uid'] = '../userdata';
+        bytes = utf8.encode(jsonEncode(m));
+      }
+      out.addFile(f.name == 'mimetype' ? ArchiveFile.noCompress(f.name, bytes.length, bytes) : ArchiveFile.bytes(f.name, bytes));
+    }
+    final evil = File(p.join(library.path, 'evil.wmp'))..writeAsBytesSync(ZipEncoder().encode(out));
+    final projects = Directory(p.join(library.path, 'projects'))..createSync();
+    final marker = File(p.join(library.path, 'userdata', 'annotations.json'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"annotations": []}');
+
+    final r = await importWmp(evil.path, projects.path);
+    expect(r.success, isFalse);
+    expect(r.items.any((i) => i.message.contains('uid')), isTrue);
+    expect(marker.existsSync(), isTrue, reason: 'user data next to the library must survive');
+    expect(projects.listSync(), isEmpty);
   });
 
   test('vector fixture imports: layers, order, attributes, documents, styles', () async {

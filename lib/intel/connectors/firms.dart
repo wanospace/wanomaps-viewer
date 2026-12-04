@@ -13,6 +13,9 @@ import '../http_cache.dart';
 
 const kFirmsBase = 'https://firms.modaps.eosdis.nasa.gov/data/active_fire';
 
+/// Shown when some satellites' files did not arrive (see the layer details for which).
+const kFirmsSomeMissing = 'Some satellites could not be downloaded; fires they saw are not shown.';
+
 class FirmsSource {
   const FirmsSource(this.id, this.label, this.folder, this.prefix, this.sensor);
   final String id, label, folder, prefix, sensor;
@@ -169,6 +172,9 @@ class FirmsConnector implements Connector {
     if (!anyOk) {
       throw ConnectorException(lastError ?? 'No data.', offline: offline);
     }
+    // A satellite whose file did not arrive is missing data, not "no fire": never report zero then.
+    final missing = lastError != null;
+    if (missing && features.isEmpty) throw ConnectorException(kFirmsSomeMissing, offline: offline);
     // newest first: the map draws later features on top
     features.sort((a, b) => ((a['properties'] as Map)['ms'] as int).compareTo((b['properties'] as Map)['ms'] as int));
     return LayerResult(
@@ -176,7 +182,7 @@ class FirmsConnector implements Connector {
       features: features,
       fetchedAt: oldest,
       fromCache: allCached || anyStale,
-      message: anyStale ? 'Offline — showing the last downloaded data.' : '',
+      message: missing ? kFirmsSomeMissing : (anyStale ? 'Offline — showing the last downloaded data.' : ''),
       notes: notes,
       bytes: bytes,
     );

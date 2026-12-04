@@ -126,7 +126,13 @@ class TrackStore {
       final f = File('${sub.path}${Platform.pathSeparator}track.json');
       if (!f.existsSync()) continue;
       try {
-        out.add(Track(sub.path, jsonDecode(f.readAsStringSync()) as Map<String, dynamic>));
+        final t = Track(sub.path, jsonDecode(f.readAsStringSync()) as Map<String, dynamic>);
+        // Never stopped (app killed while recording): the summary is still empty but the points
+        // were saved one by one. Rebuild the summary so the track does not look like 0 m.
+        if (t.json['end'] == null && t.pointsFile.existsSync() && t.pointsFile.lengthSync() > 0) {
+          writeSummary(t, t.points());
+        }
+        out.add(t);
       } on FormatException {
         // damaged summary: skipped (points.csv is still on disk)
       }

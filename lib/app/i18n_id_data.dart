@@ -407,4 +407,9 @@ const kIndonesianData = <String, String>{
   'Clear warning when a government map server fails': 'Peringatan jelas saat server peta pemerintah gagal',
   'Government maps: when the server does not answer or refuses, the layer pill turns red with "no data", so an empty map is not read as "nothing here".': 'Peta pemerintah: saat server tidak menjawab atau menolak, label layer berubah merah dengan "tidak ada data", agar peta kosong tidak dibaca sebagai "tidak ada apa-apa di sini".',
   'The app names itself with its real version to the data services.': 'Aplikasi kini menyebut versi aslinya ke layanan data.',
+  'Some satellites could not be downloaded; fires they saw are not shown.': 'Sebagian satelit tidak terunduh; titik api yang dilihatnya tidak tampil.',
+  'Safer project import, tracks kept, honest fire data': 'Impor proyek lebih aman, track tidak hilang, data api lebih jujur',
+  'A damaged or hostile .wmp file could delete data on the phone during import; such files are now refused.': 'Berkas .wmp yang rusak atau berbahaya bisa menghapus data di ponsel saat diimpor; berkas seperti itu kini ditolak.',
+  'A track recorded while the app was closed by the phone showed 0 m; its distance and points are restored from the saved GPS points.': 'Track yang sedang direkam saat aplikasi ditutup oleh ponsel tampil 0 m; jarak dan titiknya kini dipulihkan dari titik GPS yang tersimpan.',
+  'Fire detections: when some satellites could not be downloaded, the app said "no detections"; it now says data is missing.': 'Titik api: saat sebagian satelit tidak terunduh, aplikasi menulis "tidak ada deteksi"; kini aplikasi menyatakan datanya tidak lengkap.',
 };

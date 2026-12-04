@@ -17,8 +17,46 @@ const modis = '''latitude,longitude,brightness,scan,track,acq_date,acq_time,sate
 1.2,116.3,320.1,1.1,1.0,2026-12-02,0548,A,85,6.1NRT,296.1,12.5,D
 ''';
 
+/// Cache that answers from memory: a body per URL, or the failure of that URL.
+class _FakeCache extends HttpCache {
+  _FakeCache(this.bodies) : super(Directory.systemTemp.path);
+  final Map<String, String?> bodies; // null body = the download failed
+  @override
+  Future<CachedBody> get(String url, {required Duration maxAge, bool force = false}) async {
+    final b = bodies[url];
+    if (b == null) throw ConnectorException('The provider has a temporary problem. Try again later.', offline: true);
+    return CachedBody(b, DateTime.now(), fromCache: false);
+  }
+}
+
 void main() {
   final j1 = FirmsSource.all.first, mod = FirmsSource.all.last;
+
+  group('FIRMS: a satellite file that did not arrive is missing data, never "no fire"', () {
+    final header = viirs.split('\n').first;
+    Future<LayerResult> run(Map<FirmsSource, String?> files) => FirmsConnector(_FakeCache({
+          for (final e in files.entries) e.key.url(TimeWindow.h24): e.value,
+        })).fetch(area: AreaOfInterest.kalimantan, window: TimeWindow.h24, isCancelled: () => false);
+
+    test('three VIIRS files fail, MODIS has none in the area → error, not "no detections"', () async {
+      final files = {for (final s in FirmsSource.all) s: s == mod ? header : null};
+      await expectLater(run(files), throwsA(isA<ConnectorException>().having((e) => e.message, 'message', kFirmsSomeMissing)));
+    });
+
+    test('some fail, others have detections → shown, with a warning', () async {
+      final files = {for (final s in FirmsSource.all) s: s == j1 ? viirs : null};
+      final r = await run(files);
+      expect(r.status, FetchStatus.ok);
+      expect(r.count, 2);
+      expect(r.message, kFirmsSomeMissing);
+    });
+
+    test('every file arrived and holds nothing in the area → empty (a real zero)', () async {
+      final r = await run({for (final s in FirmsSource.all) s: header});
+      expect(r.status, FetchStatus.empty);
+      expect(r.message, isEmpty);
+    });
+  });
 
   test('FIRMS VIIRS CSV → points inside Kalimantan only, UTC time, normalised confidence', () {
     final f = parseFirmsCsv(viirs, j1, AreaOfInterest.kalimantan);

@@ -1,5 +1,14 @@
 # Phase 2 changelog — Core GIS features
 
+## 0.15.3 — Code audit fixes (import safety, track recovery, FIRMS honesty)
+- **Import refuses a bad uid** (`import_service.dart`): an invalid project or layer uid (`manifest.uid` issue) stops
+  the import, like a version error. Before, a package with uid `../userdata` deleted the user-data folder next to
+  the library (test: `import_test.dart`, re-zipped fixture).
+- **Tracks never stopped get their summary back** (`TrackStore.list`): a track with no `end` but saved points is
+  re-summarised from `points.csv` (app killed while recording used to show 0 m / 0 points).
+- **FIRMS**: when a satellite file fails and no detections came in, the layer is "no data"
+  (`kFirmsSomeMissing`), never "no detections"; with detections, the same warning is shown as a note.
+
 ## 0.15.2 — Phase 01 audit fixes (R3, R15, R16)
 - **Government map failures are visible** (`probeGovTiles` in `gov_maps.dart`): before a government layer is shown,
   the app asks each tile template once for a small image (~5 km box at the area centre). No image (HTTP error,

@@ -61,7 +61,8 @@ Future<ImportResult> importWmp(String wmpPath, String libraryDir, {ImportProgres
     for (final issue in archive.issues) {
       add('Package', issue.isError ? ImportStatus.error : ImportStatus.skipped, issue.message);
     }
-    if (archive.issues.any((i) => i.code == 'manifest.version')) return ImportResult(null, items);
+    // A bad uid would become a folder or file name ("..", "../userdata"): never import it.
+    if (archive.issues.any((i) => i.code == 'manifest.version' || i.code == 'manifest.uid')) return ImportResult(null, items);
     final m = archive.manifest;
     final dir = p.join(libraryDir, m.projectUid.isEmpty ? 'unknown' : m.projectUid);
     final tmp = '$dir.importing';
