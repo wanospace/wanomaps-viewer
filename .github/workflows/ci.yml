@@ -10,13 +10,13 @@ jobs:
     name: Analyze, test, build debug APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: 3.50.1  # same as the local toolchain
           cache: true
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"  # maplibre_gl 0.28 compiles with Java 21
@@ -39,7 +39,7 @@ jobs:
           echo "::notice title=Tests::$(grep -E 'All tests passed|tests passed' test.log | tail -1)"
       - name: Build debug APK
         run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wanomaps-viewer-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
