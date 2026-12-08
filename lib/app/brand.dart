@@ -5,7 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 
-const kBrandGold = Color(0xFFD9A441);
+const kBrandGold = Color(0xFFC6A45A); // Harvest Gold
 const kBrandDark = Color(0xFF1A1A1A);
 
 /// The gate (upper part of the mark). Design units: x 100..490, y 145..440.

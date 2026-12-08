@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
 import '../overlays/overlay_item.dart';
@@ -23,8 +24,10 @@ Future<void> showLayerPanel(
   double Function(String key)? opacityOf,
   void Function(String key, double opacity)? onOpacity,
   void Function(List<OverlayItem> bottomFirst)? onOverlayOrder,
-  UserLayerEntry? roads, // OpenStreetMap roads drawn above the project
+  List<RefLayerEntry> reference = const [], // OpenStreetMap roads and rivers
+  void Function(Set<String> below)? onReferenceOrder, // applied when the panel closes (rebuilds the map)
 }) async {
+  final below = {for (final r in reference) if (r.below) r.id};
   final shown = overlays.reversed.toList(); // top of the list is drawn on top
   final tuning = <String>{}; // layers whose opacity row is open
   await showModalBottomSheet<void>(
@@ -124,6 +127,27 @@ Future<void> showLayerPanel(
           final m = manifest;
           return ListView(controller: controller, padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xl), children: [
             SheetHeader(title: tr('Layers & legend'), subtitle: tr('Top of each list is drawn on top')),
+            if (reference.isNotEmpty) ...[
+              SectionLabel(tr('Roads & rivers'), trailing: Tag(tr('OpenStreetMap · online'))),
+              Panel(children: [
+                for (final r in reference)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(r.icon, size: 20),
+                    title: Text(r.title),
+                    subtitle: Text(below.contains(r.id) ? tr('Below the project') : tr('On top of the project')),
+                    onTap: () => setState(() => r.onToggle(!r.visible())),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        icon: Icon(below.contains(r.id) ? Icons.vertical_align_top : Icons.vertical_align_bottom, size: 20),
+                        tooltip: below.contains(r.id) ? tr('Move on top of the project') : tr('Move below the project'),
+                        onPressed: () => setState(() => below.contains(r.id) ? below.remove(r.id) : below.add(r.id)),
+                      ),
+                      Switch(value: r.visible(), onChanged: (v) => setState(() => r.onToggle(v))),
+                    ]),
+                  ),
+              ]),
+            ],
             if (m != null) ...[
               SectionLabel(
                 m.legendTitle.isNotEmpty ? m.legendTitle : m.projectName,
@@ -156,19 +180,6 @@ Future<void> showLayerPanel(
                     }
                   }),
                 ...walk(m.layerTree, 0),
-              ]),
-            ],
-            if (roads != null) ...[
-              SectionLabel(tr('Above the project')),
-              Panel(children: [
-                SwitchListTile(
-                  dense: true,
-                  value: roads.visible(),
-                  onChanged: (v) => setState(() => roads.onToggle(v)),
-                  secondary: Icon(roads.icon, size: 20),
-                  title: Text(roads.title),
-                  subtitle: Text(roads.subtitle),
-                ),
               ]),
             ],
             if (overlays.isNotEmpty) ...[
@@ -226,10 +237,21 @@ Future<void> showLayerPanel(
       ),
     ),
   );
+  if (onReferenceOrder != null && !setEquals(below, {for (final r in reference) if (r.below) r.id})) onReferenceOrder(below);
   final bottomFirst = shown.reversed.toList();
   if (onOverlayOrder != null && [for (final o in bottomFirst) o.id].join('|') != [for (final o in overlays) o.id].join('|')) {
     onOverlayOrder(bottomFirst);
   }
+}
+
+/// An OpenStreetMap reference layer in the panel: switch, and above or below the project.
+class RefLayerEntry {
+  const RefLayerEntry({required this.id, required this.icon, required this.title, required this.below, required this.visible, required this.onToggle});
+  final String id, title;
+  final IconData icon;
+  final bool below;
+  final bool Function() visible;
+  final void Function(bool) onToggle;
 }
 
 /// Opacity key of the "whole project" row (its value is only remembered for the slider).

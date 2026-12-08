@@ -31,27 +31,40 @@ class BuiltStyle {
   final Map<String, (String, Map<String, num>)> fadeBase = {}; // layer id → type, opacity paint values at 100 %
 }
 
-/// Id of the OpenStreetMap roads layer (above the project) in [BuiltStyle.mapLayerIds] and the hidden set.
-const kRoadsId = 'osm-roads';
-const kRoadsAttribution = 'Roads: OpenFreeMap © OpenMapTiles, data © OpenStreetMap';
-
-/// Road lines only (no labels, so no extra glyphs), from OpenFreeMap vector tiles.
+/// OpenStreetMap reference layers (OpenFreeMap vector tiles, OpenMapTiles schema): id, name, tile layer,
+/// classes. Lines only, no labels, so no extra glyphs. Each is switched on and placed above or below the
+/// project by the user (settings refLayers / refBelow); none is on by default.
 /// shortcut: online only, no offline cache; upgrade to an offline MBTiles extract if field teams need it.
-void _addRoads(BuiltStyle out, Map<String, Object?> sources, List<Map<String, Object?>> layers, {required bool hidden}) {
-  sources[kRoadsId] = {'type': 'vector', 'url': 'https://tiles.openfreemap.org/planet', 'attribution': kRoadsAttribution};
-  final vis = hidden ? 'none' : 'visible';
-  final width = ['interpolate', ['linear'], ['zoom'], 8, 0.6, 12, 1.6, 16, 5];
-  final major = ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], true, false];
-  final filter = ['all', ['==', ['geometry-type'], 'LineString'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'track']]]];
-  layers.addAll([
-    {'id': '$kRoadsId-casing', 'type': 'line', 'source': kRoadsId, 'source-layer': 'transportation', 'minzoom': 8, 'filter': filter,
-      'layout': {'visibility': vis, 'line-cap': 'round', 'line-join': 'round'},
-      'paint': {'line-color': '#FFFFFF', 'line-width': ['*', width, 1.8], 'line-opacity': 0.9}},
-    {'id': '$kRoadsId-line', 'type': 'line', 'source': kRoadsId, 'source-layer': 'transportation', 'minzoom': 8, 'filter': filter,
-      'layout': {'visibility': vis, 'line-cap': 'round', 'line-join': 'round'},
-      'paint': {'line-color': ['case', major, '#E8A33D', ['==', ['get', 'class'], 'track'], '#9C7A54', '#8A8F98'], 'line-width': width}},
-  ]);
-  out.mapLayerIds[kRoadsId] = ['$kRoadsId-casing', '$kRoadsId-line'];
+const kRefLayers = [
+  ('roads-major', 'Main roads', 'transportation', ['motorway', 'trunk', 'primary', 'secondary']),
+  ('roads-minor', 'Small roads & tracks', 'transportation', ['tertiary', 'minor', 'service', 'track', 'path']),
+  ('rivers-major', 'Big rivers', 'waterway', ['river', 'canal']),
+  ('rivers-minor', 'Small rivers & streams', 'waterway', ['stream', 'drain', 'ditch']),
+];
+const kRefSource = 'osm-ref';
+const kRefAttribution = 'Roads & rivers: OpenFreeMap © OpenMapTiles, data © OpenStreetMap';
+String refKey(String id) => 'ref-$id'; // key in [BuiltStyle.mapLayerIds]
+
+List<Map<String, Object?>> _refLayers(BuiltStyle out, String id, {required bool on}) {
+  final (_, _, tileLayer, classes) = kRefLayers.firstWhere((r) => r.$1 == id);
+  final road = tileLayer == 'transportation', major = id.endsWith('major');
+  // zoom must stay the top-level interpolate, so the casing gets its own scaled stops
+  List<Object> width([double k = 1]) => ['interpolate', ['linear'], ['zoom'], 6, (major ? 0.8 : 0.3) * k, 12, (major ? 2.2 : 1) * k, 16, (major ? 6 : 3) * k];
+  final layout = {'visibility': on ? 'visible' : 'none', 'line-cap': 'round', 'line-join': 'round'};
+  final base = {
+    'type': 'line', 'source': kRefSource, 'source-layer': tileLayer, 'minzoom': major ? 5 : 10,
+    'filter': ['all', ['==', ['geometry-type'], 'LineString'], ['in', ['get', 'class'], ['literal', classes]]],
+  };
+  final layers = [
+    if (road) {...base, 'id': 'ref-$id-casing', 'layout': layout, 'paint': {'line-color': '#FFFFFF', 'line-width': width(1.8), 'line-opacity': 0.9}},
+    {...base, 'id': 'ref-$id', 'layout': layout, 'paint': {
+      'line-color': road ? (major ? '#E8A33D' : ['case', ['==', ['get', 'class'], 'track'], '#9C7A54', '#7D838C']) : '#3B82C4',
+      'line-width': width(),
+      if (!road && !major) 'line-opacity': 0.85,
+    }},
+  ];
+  out.mapLayerIds[refKey(id)] = [for (final l in layers) l['id'] as String];
+  return layers;
 }
 
 /// Labels of my drawings and tracks, switched together from the layer panel (and left out of prints when off).
@@ -77,7 +90,9 @@ BuiltStyle buildProjectStyle({
   Map<String, bool> visibilityOverrides = const {},
   double labelScale = 1.25,
   Map<String, double> opacity = const {}, // wmp layer uid / overlay id → 0..1, set in the layer panel
-  bool roads = false, // OpenStreetMap roads drawn above the project, so a WMP never hides them
+  bool reference = false, // OpenStreetMap roads and rivers available (online services on)
+  List<String> refOn = const [], // reference layers switched on
+  List<String> refBelow = const [], // reference layers drawn below the project (the rest above it)
 }) {
   final out = BuiltStyle();
   final sources = <String, Object?>{};
@@ -137,6 +152,12 @@ BuiltStyle buildProjectStyle({
   // Data layers the user puts below their own maps are inserted here: above the PDF maps, below
   // project layers and imported files. An invisible layer, only a position in the stack.
   layers.add({'id': kBelowMapsAnchor, 'type': 'background', 'layout': {'visibility': 'none'}, 'paint': {'background-opacity': 0}});
+  if (reference) {
+    sources[kRefSource] = {'type': 'vector', 'url': 'https://tiles.openfreemap.org/planet', 'attribution': kRefAttribution};
+    for (final (id, _, _, _) in kRefLayers) {
+      if (refBelow.contains(id)) layers.addAll(_refLayers(out, id, on: refOn.contains(id)));
+    }
+  }
 
   if (manifest != null && projectDir != null) {
     _addProject(out, sources, layers, projectDir, manifest, styles, visibilityOverrides, labelScale);
@@ -193,7 +214,11 @@ BuiltStyle buildProjectStyle({
     out.mapLayerIds[o.id] = ids;
   }
 
-  if (roads) _addRoads(out, sources, layers, hidden: hiddenOverlays.contains(kRoadsId));
+  if (reference) {
+    for (final (id, _, _, _) in kRefLayers) {
+      if (!refBelow.contains(id)) layers.addAll(_refLayers(out, id, on: refOn.contains(id)));
+    }
+  }
   _applyOpacity(out, layers, opacity);
   addUserLayers(out, sources, layers);
 

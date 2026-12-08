@@ -54,6 +54,7 @@ import '../userdata/points_polygon_sheet.dart';
 import '../userdata/mark_sources.dart';
 import '../userdata/marker_photos.dart';
 import '../userdata/providers.dart';
+import '../userdata/export_ui.dart';
 import '../userdata/track.dart';
 import '../wmp/gpkg_reader.dart';
 import '../wmp/style_translator.dart';
@@ -117,6 +118,8 @@ class MapScreen extends ConsumerWidget {
       for (final o in offline) o.id,
       settings.customUrl.hashCode,
       settings.labelSize,
+      settings.onlineServices,
+      settings.refBelow.join(','),
       memberBasemap && !member, // re-created once a guest's member basemap is switched off
     ].join('|');
     return _MapView(
@@ -199,7 +202,9 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       visibilityOverrides: ref.read(visibilityProvider),
       labelScale: settings.labelScale,
       opacity: ref.read(layerOpacityProvider),
-      roads: settings.onlineServices && (manifest != null || widget.overlays.isNotEmpty),
+      reference: settings.onlineServices,
+      refOn: settings.refLayers,
+      refBelow: settings.refBelow,
     );
     styleString = jsonEncode(built.style); // encoded once, not on every rebuild
     tool.addListener(_pushTool);
@@ -663,6 +668,14 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     for (final id in ['u-ann-fill', 'u-ann-line', 'u-ann-point', if (ref.read(userLabelsVisibleProvider)) 'u-ann-label']) {
       controller?.setLayerVisibility(id, v);
     }
+  }
+
+  void _setReferenceVisible(String id, bool v) {
+    ref.read(settingsProvider.notifier).update((s) => s.copyWith(refLayers: v ? {...s.refLayers, id}.toList() : ([...s.refLayers]..remove(id))));
+    for (final l in built.mapLayerIds[refKey(id)] ?? const <String>[]) {
+      controller?.setLayerVisibility(l, v);
+    }
+    setState(() {}); // attribution
   }
 
   void _setLabelsVisible(bool v) {
@@ -1461,6 +1474,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
             Panel(children: [
               for (final (id, icon, label) in [
                 ('print', Icons.print_outlined, 'Print map (PDF)'),
+                ('export', Icons.ios_share, 'Export my data'),
                 ('fit', Icons.fit_screen_outlined, 'Zoom to data'),
                 ('clean', Icons.fullscreen, 'Hide buttons (clean map)'),
               ])
@@ -1474,6 +1488,11 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     switch (pick) {
       case 'print':
         _printMap();
+      case 'export':
+        exportUserData(context,
+            annotations: ref.read(annotationsProvider),
+            tracks: ref.read(tracksProvider).value ?? const <Track>[],
+            baseName: 'WanoMaps data');
       case 'fit':
         _fit();
       case 'clean':
@@ -1606,7 +1625,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     final parts = <String>[
       if (b != null && b.attribution.isNotEmpty) b.attribution,
       if (widget.project != null) 'Project data: ${manifest?.projectName ?? 'WMP'}',
-      if (built.mapLayerIds.containsKey(kRoadsId) && !ref.read(hiddenOverlaysProvider).contains(kRoadsId)) kRoadsAttribution,
+      if (ref.read(settingsProvider).refLayers.any((id) => built.mapLayerIds.containsKey(refKey(id)))) kRefAttribution,
       if (shown('firms')) 'Fires: NASA FIRMS',
       for (final (id, _, attribution) in rasterOverlays)
         if (shown(id)) attribution,
@@ -1737,14 +1756,27 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   }
 
   void _applyOpacity(String key, double opacity) {
+    // maplibre_gl sends every property of the layer (unset ones as null = MapLibre's default), so a
+    // fill whose colour was not passed turned black: send the whole layer with only the opacity changed
+    final byId = {for (final l in (built.style['layers'] as List).cast<Map>()) l['id']: l};
+    final visible = widget.overlays.any((o) => o.id == key)
+        ? !ref.read(hiddenOverlaysProvider).contains(key)
+        : (ref.read(visibilityProvider)[key] ?? (manifest == null ? true : effectiveVisibility(manifest!)[key] ?? true));
     fadedPaint(built, key, opacity).forEach((id, paint) {
       final (type, v) = paint;
+      final l = byId[id];
+      final json = <String, dynamic>{
+        ...?(l?['layout'] as Map?)?.cast<String, dynamic>(),
+        ...?(l?['paint'] as Map?)?.cast<String, dynamic>(),
+        ...v,
+        'visibility': visible ? 'visible' : 'none',
+      };
       final props = switch (type) {
-        'fill' => FillLayerProperties(fillOpacity: v['fill-opacity']),
-        'line' => LineLayerProperties(lineOpacity: v['line-opacity']),
-        'circle' => CircleLayerProperties(circleOpacity: v['circle-opacity'], circleStrokeOpacity: v['circle-stroke-opacity']),
-        'symbol' => SymbolLayerProperties(iconOpacity: v['icon-opacity'], textOpacity: v['text-opacity']),
-        'raster' => RasterLayerProperties(rasterOpacity: v['raster-opacity']),
+        'fill' => FillLayerProperties.fromJson(json),
+        'line' => LineLayerProperties.fromJson(json),
+        'circle' => CircleLayerProperties.fromJson(json),
+        'symbol' => SymbolLayerProperties.fromJson(json),
+        'raster' => RasterLayerProperties.fromJson(json),
         _ => null,
       };
       if (props != null) controller?.setLayerProperties(id, props);
@@ -1792,15 +1824,23 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       opacityOf: (key) => ref.read(layerOpacityProvider)[key] ?? 1,
       onOpacity: _setOpacity,
       onOverlayOrder: _setOverlayOrder,
-      roads: built.mapLayerIds.containsKey(kRoadsId)
-          ? UserLayerEntry(
-              icon: Icons.add_road,
-              title: tr('Roads (OpenStreetMap)'),
-              subtitle: tr('Drawn over the project so roads stay visible · online'),
-              visible: () => !ref.read(hiddenOverlaysProvider).contains(kRoadsId),
-              onToggle: (v) => _setOverlayVisible(kRoadsId, v),
-            )
-          : null,
+      reference: [
+        for (final (id, name, tileLayer, _) in kRefLayers)
+          if (built.mapLayerIds.containsKey(refKey(id)))
+            RefLayerEntry(
+              id: id,
+              icon: tileLayer == 'waterway' ? Icons.water_outlined : Icons.add_road,
+              title: tr(name),
+              below: ref.read(settingsProvider).refBelow.contains(id),
+              visible: () => ref.read(settingsProvider).refLayers.contains(id),
+              onToggle: (v) => _setReferenceVisible(id, v),
+            ),
+      ],
+      onReferenceOrder: (below) {
+        final cam = camera.value;
+        ref.read(mapTargetProvider.notifier).state = MapTarget(bounds: [cam.lon, cam.lat, cam.lon, cam.lat], zoom: cam.zoom);
+        ref.read(settingsProvider.notifier).update((s) => s.copyWith(refBelow: below.toList()));
+      },
       userLayers: [
         UserLayerEntry(
           icon: Icons.place_outlined,
@@ -1931,7 +1971,9 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       visibilityOverrides: ref.read(visibilityProvider),
       labelScale: settings.labelScale,
       opacity: ref.read(layerOpacityProvider),
-      roads: settings.onlineServices && (manifest != null || widget.overlays.isNotEmpty),
+      reference: settings.onlineServices,
+      refOn: settings.refLayers,
+      refBelow: settings.refBelow,
     );
     final s = ref.read(intelProvider);
     final rasters = <PrintRaster>[];

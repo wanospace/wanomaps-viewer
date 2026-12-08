@@ -146,14 +146,24 @@ void main() {
     expect(inDrawingOrder([item('new'), item('b', 1), item('a', 0), item('newer')]).map((o) => o.id), ['a', 'b', 'new', 'newer']);
   });
 
-  test('roads: above project data, below my drawings, hideable', () {
+  test('reference layers: off by default, above or below the project as chosen', () {
     final o = OverlayItem('/x', {'id': 'o1', 'name': 'o1', 'kind': 'vector'});
-    final b = buildProjectStyle(basemaps: const [], activeBasemap: '', glyphs: 'g', overlays: [o], roads: true, hiddenOverlays: {kRoadsId});
-    final ids = (b.style['layers'] as List).map((l) => '${(l as Map)['id']}').toList();
-    expect(ids.indexOf('$kRoadsId-line'), greaterThan(ids.indexOf('ovl-o1-fill')));
-    expect(ids.indexOf('$kRoadsId-line'), lessThan(ids.indexOf('u-ann-fill')));
-    final line = (b.style['layers'] as List).cast<Map>().firstWhere((l) => l['id'] == '$kRoadsId-line');
-    expect((line['layout'] as Map)['visibility'], 'none');
-    expect(buildProjectStyle(basemaps: const [], activeBasemap: '', glyphs: 'g').mapLayerIds.containsKey(kRoadsId), isFalse);
+    final b = buildProjectStyle(basemaps: const [], activeBasemap: '', glyphs: 'g', overlays: [o], reference: true,
+        refOn: ['roads-major'], refBelow: ['rivers-major']);
+    final layers = (b.style['layers'] as List).cast<Map>();
+    final ids = layers.map((l) => '${l['id']}').toList();
+    expect(ids.indexOf('ref-roads-major'), greaterThan(ids.indexOf(kBelowMapsAnchor)), reason: 'above project data');
+    expect(ids.indexOf('ref-roads-major'), lessThan(ids.indexOf('u-ann-fill')), reason: 'below my drawings');
+    expect(ids.indexOf('ref-rivers-major'), allOf(greaterThan(ids.indexOf(kBelowMapsAnchor)), lessThan(ids.indexOf('ref-roads-major-casing'))),
+        reason: 'moved below: right above the PDF maps, under project data');
+    String vis(String id) => (layers.firstWhere((l) => l['id'] == id)['layout'] as Map)['visibility'] as String;
+    expect(vis('ref-roads-major'), 'visible');
+    expect(vis('ref-roads-minor'), 'none');
+    expect(b.mapLayerIds[refKey('roads-major')], ['ref-roads-major-casing', 'ref-roads-major']);
+    // MapLibre drops a layer whose zoom expression is not the top-level interpolate
+    for (final l in layers.where((l) => '${l['id']}'.startsWith('ref-'))) {
+      expect(((l['paint'] as Map)['line-width'] as List).first, 'interpolate', reason: '${l['id']}');
+    }
+    expect(buildProjectStyle(basemaps: const [], activeBasemap: '', glyphs: 'g').mapLayerIds.containsKey(refKey('roads-major')), isFalse);
   });
 }

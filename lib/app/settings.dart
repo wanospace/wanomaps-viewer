@@ -32,6 +32,8 @@ class AppSettings {
     this.photoToGallery = true,
     this.photoPlaceName = true,
     this.photoAltitude = false,
+    this.refLayers = const [],
+    this.refBelow = const [],
   });
 
   final String basemap, customUrl, customName;
@@ -51,6 +53,8 @@ class AppSettings {
   final bool photoAltitude; // marker photos: print the GPS altitude (always in EXIF)
   final bool photoToGallery; // marker photos: also save a copy to the phone gallery (album WanoMaps)
   final String language; // 'en' | 'id' (app text only; project content is shown as made)
+  /// OpenStreetMap reference layers switched on (roads, rivers; see kRefLayers) and those drawn below the project.
+  final List<String> refLayers, refBelow;
 
   double get labelScale => switch (labelSize) { 'small' => 1.0, 'large' => 1.6, _ => 1.25 };
 
@@ -77,6 +81,8 @@ class AppSettings {
     bool? photoToGallery,
     bool? photoPlaceName,
     bool? photoAltitude,
+    List<String>? refLayers,
+    List<String>? refBelow,
   }) =>
       AppSettings(
         basemap: basemap ?? this.basemap,
@@ -93,6 +99,8 @@ class AppSettings {
         photoToGallery: photoToGallery ?? this.photoToGallery,
         photoPlaceName: photoPlaceName ?? this.photoPlaceName,
         photoAltitude: photoAltitude ?? this.photoAltitude,
+        refLayers: refLayers ?? this.refLayers,
+        refBelow: refBelow ?? this.refBelow,
       );
 
   Map<String, Object?> toJson() => {
@@ -110,6 +118,8 @@ class AppSettings {
         'photo_to_gallery': photoToGallery,
         'photo_place_name': photoPlaceName,
         'photo_altitude': photoAltitude,
+        'ref_layers': refLayers,
+        'ref_below': refBelow,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -128,6 +138,8 @@ class AppSettings {
         photoToGallery: j['photo_to_gallery'] as bool? ?? true,
         photoPlaceName: j['photo_place_name'] as bool? ?? true,
         photoAltitude: j['photo_altitude'] as bool? ?? false,
+        refLayers: [for (final x in (j['ref_layers'] as List? ?? const [])) '$x'],
+        refBelow: [for (final x in (j['ref_below'] as List? ?? const [])) '$x'],
       );
 }
 

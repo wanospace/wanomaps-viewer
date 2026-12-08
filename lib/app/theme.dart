@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 /// WanoMaps design system "Field Precision" (docs/phase4/design_system_proposal.md): neutral
 /// surfaces, one teal accent shared with WanoMaps Builder, hairline borders instead of shadows, a fixed
 /// type and spacing scale. The map is the content; chrome stays quiet. Both themes are first-class.
-const kBrandTeal = Color(0xFF0F766E);
+const kBrandTeal = Color(0xFF173D2B); // Forest Green (name kept: used across the app)
+
+/// WanoMaps palette: Forest Green, Palm Green, Sage, Ivory, Harvest Gold.
+const kForest = Color(0xFF173D2B), kPalm = Color(0xFF527A45), kSage = Color(0xFFA5B69A), kIvory = Color(0xFFF3F1E8), kHarvest = Color(0xFFC6A45A);
 
 /// Radii (keep panels small, not bubbly).
 abstract final class Tok {
@@ -51,14 +54,14 @@ class WanoColors extends ThemeExtension<WanoColors> {
   static WanoColors of(BuildContext context) => Theme.of(context).extension<WanoColors>()!;
 
   static const light = WanoColors(
-    bg: Color(0xFFF7F8F9),
-    bg2: Color(0xFFF0F2F4),
-    surface: Color(0xFFFFFFFF),
+    bg: kIvory,
+    bg2: Color(0xFFECE9DD),
+    surface: Color(0xFFFFFDF8),
     elevated: Color(0xFFFFFFFF),
-    text: Color(0xFF14171A),
-    text2: Color(0xFF40464E),
-    muted: Color(0xFF6B7280),
-    border: Color(0xFFE2E5E9),
+    text: Color(0xFF17201B),
+    text2: Color(0xFF3F4A43),
+    muted: Color(0xFF6B746D),
+    border: Color(0xFFE1DED1),
     accent: kBrandTeal,
     success: Color(0xFF2F9E44),
     warning: Color(0xFFD9480F),
@@ -73,15 +76,15 @@ class WanoColors extends ThemeExtension<WanoColors> {
   );
 
   static const dark = WanoColors(
-    bg: Color(0xFF0F1113),
-    bg2: Color(0xFF15181B),
-    surface: Color(0xFF181B1F),
-    elevated: Color(0xFF1F2328),
-    text: Color(0xFFE7E9EC),
-    text2: Color(0xFFB5BBC3),
-    muted: Color(0xFF8B929C),
-    border: Color(0xFF2A2F35),
-    accent: Color(0xFF4FC2B4),
+    bg: Color(0xFF0D1410),
+    bg2: Color(0xFF121B16),
+    surface: Color(0xFF16201A),
+    elevated: Color(0xFF1C2820),
+    text: Color(0xFFECEBE3),
+    text2: Color(0xFFBDC4BA),
+    muted: Color(0xFF8E978C),
+    border: Color(0xFF2A362E),
+    accent: kSage,
     success: Color(0xFF5FCF75),
     warning: Color(0xFFFFA94D),
     danger: Color(0xFFFF6B6B),
@@ -173,17 +176,17 @@ ThemeData buildTheme(Brightness brightness) {
   // Neutral surfaces (the seed would tint every surface teal).
   final scheme = base.copyWith(
     primary: c.accent,
-    onPrimary: dark ? const Color(0xFF06201D) : Colors.white,
+    onPrimary: dark ? kForest : kIvory,
     primaryContainer: c.accent.withValues(alpha: dark ? 0.22 : 0.12),
-    onPrimaryContainer: dark ? c.accent : const Color(0xFF0B524C),
+    onPrimaryContainer: dark ? c.accent : kForest,
     secondaryContainer: c.accent.withValues(alpha: dark ? 0.22 : 0.12),
-    onSecondaryContainer: dark ? c.accent : const Color(0xFF0B524C),
+    onSecondaryContainer: dark ? c.accent : kForest,
     error: c.danger,
     surface: c.surface,
     onSurface: c.text,
     onSurfaceVariant: c.muted,
     surfaceContainerLowest: c.surface,
-    surfaceContainerLow: dark ? const Color(0xFF1B1E22) : const Color(0xFFF9FAFB),
+    surfaceContainerLow: dark ? const Color(0xFF19241D) : const Color(0xFFF8F6EE),
     surfaceContainer: c.bg2,
     surfaceContainerHigh: dark ? const Color(0xFF22262B) : const Color(0xFFEAEDF0),
     surfaceContainerHighest: dark ? const Color(0xFF292E34) : const Color(0xFFE3E6EA),

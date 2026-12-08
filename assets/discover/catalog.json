@@ -1,0 +1,181 @@
+{
+ "version": 1,
+ "maps": [
+  {
+   "id": "kaltim-provinsi",
+   "title": "Peta Administrasi Provinsi Kalimantan Timur",
+   "region": "Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kaltim-provinsi.pdf",
+   "thumb": "kaltim-provinsi.jpg",
+   "bbox": [
+    113.5976,
+    -2.6549,
+    119.9036,
+    2.77
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kab-berau",
+   "title": "Peta Administrasi Kabupaten Berau",
+   "region": "Berau, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kab-berau.pdf",
+   "thumb": "kab-berau.jpg",
+   "bbox": [
+    116.0595,
+    0.4464,
+    119.1542,
+    3.1073
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kab-kutai-timur",
+   "title": "Peta Administrasi Kabupaten Kutai Timur",
+   "region": "Kutai Timur, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kab-kutai-timur.pdf",
+   "thumb": "kab-kutai-timur.jpg",
+   "bbox": [
+    115.8464,
+    -0.4588,
+    119.1109,
+    2.3495
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kab-kutai-kartanegara",
+   "title": "Peta Administrasi Kabupaten Kutai Kartanegara",
+   "region": "Kutai Kartanegara, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kab-kutai-kartanegara.pdf",
+   "thumb": "kab-kutai-kartanegara.jpg",
+   "bbox": [
+    114.7532,
+    -1.2475,
+    118.1063,
+    1.6384
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kota-bontang",
+   "title": "Peta Administrasi Kota Bontang",
+   "region": "Bontang, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kota-bontang.pdf",
+   "thumb": "kota-bontang.jpg",
+   "bbox": [
+    117.3617,
+    0.0151,
+    117.592,
+    0.2134
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kab-paser",
+   "title": "Peta Administrasi Kabupaten Paser",
+   "region": "Paser, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kab-paser.pdf",
+   "thumb": "kab-paser.jpg",
+   "bbox": [
+    115.2029,
+    -2.467,
+    117.0098,
+    -0.9122
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kab-penajam-paser-utara",
+   "title": "Peta Administrasi Kabupaten Penajam Paser Utara",
+   "region": "Penajam Paser Utara, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kab-penajam-paser-utara.pdf",
+   "thumb": "kab-penajam-paser-utara.jpg",
+   "bbox": [
+    116.138,
+    -1.6289,
+    117.141,
+    -0.7657
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kota-balikpapan",
+   "title": "Peta Administrasi Kota Balikpapan",
+   "region": "Balikpapan, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kota-balikpapan.pdf",
+   "thumb": "kota-balikpapan.jpg",
+   "bbox": [
+    116.7069,
+    -1.2931,
+    117.0445,
+    -1.0025
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kota-samarinda",
+   "title": "Peta Administrasi Kota Samarinda",
+   "region": "Samarinda, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kota-samarinda.pdf",
+   "thumb": "kota-samarinda.jpg",
+   "bbox": [
+    116.9237,
+    -0.7329,
+    117.4285,
+    -0.2983
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kab-mahakam-ulu",
+   "title": "Peta Administrasi Kabupaten Mahakam Ulu",
+   "region": "Mahakam Ulu, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kab-mahakam-ulu.pdf",
+   "thumb": "kab-mahakam-ulu.jpg",
+   "bbox": [
+    113.6738,
+    -0.3475,
+    115.9291,
+    1.5941
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kab-kutai-barat",
+   "title": "Peta Administrasi Kabupaten Kutai Barat",
+   "region": "Kutai Barat, Kalimantan Timur",
+   "kind": "Administrasi",
+   "paper": "A3",
+   "file": "kab-kutai-barat.pdf",
+   "thumb": "kab-kutai-barat.jpg",
+   "bbox": [
+    114.9363,
+    -1.2323,
+    116.8206,
+    0.3897
+   ],
+   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+  }
+ ]
+}

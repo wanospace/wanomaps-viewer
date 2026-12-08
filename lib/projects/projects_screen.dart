@@ -306,6 +306,11 @@ Future<void> openAnyFile(BuildContext context, WidgetRef ref) async {
   final picked = await FilePicker.pickFiles(type: FileType.any);
   final path = picked.isEmpty ? null : picked.single.path;
   if (path == null || !context.mounted) return;
+  return openPath(context, ref, path);
+}
+
+/// Open a file already on the phone (picked, or a Discover map copied out of the app).
+Future<void> openPath(BuildContext context, WidgetRef ref, String path) async {
   final ext = path.toLowerCase().split('.').last;
   if ((ext == 'wmp' || ext == 'pdf') && !await mayAddLimitedFile(context, ref)) return;
   if (!context.mounted) return;

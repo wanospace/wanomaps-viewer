@@ -36,6 +36,15 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.20.0', 'Start screen, Discover maps, timestamp camera, roads & rivers', [
+    (NoteKind.improved, 'New start screen: basemap, Discover and camera, with moving map cards. Export, polygon from points and Map intelligence stay in Maps.'),
+    (NoteKind.added, 'Discover: 11 ready-made A3 maps of East Kalimantan (province and every regency/city), nearest first, searchable and shown on a map; add one to the map or read it.'),
+    (NoteKind.added, 'Timestamp camera: date, time, coordinates and place printed on the photo, kept as a marker on the map.'),
+    (NoteKind.added, 'Roads & rivers from OpenStreetMap as separate layers (main roads, small roads, big rivers, small rivers): off until you switch them on, and each can sit on top of or below the project.'),
+    (NoteKind.fixed, 'Lowering the opacity of a project layer no longer turns its areas black.'),
+    (NoteKind.improved, 'New colours: Forest Green, Sage, Ivory and Harvest Gold.'),
+    (NoteKind.improved, 'Export my data is also under More on the map.'),
+  ]),
   Release('0.19.0', 'Home screen, labels, export choices, polygon from points', [
     (NoteKind.added, 'Home screen with the main tasks; the map is one tap away.'),
     (NoteKind.fixed, 'Markers, drawings and measurements no longer disappear when you open a WMP: they are kept on the phone for every project.'),
