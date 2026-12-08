@@ -11,6 +11,7 @@ import '../app/i18n.dart';
 import '../app/theme.dart';
 import 'connectors/gov_maps.dart';
 import 'connectors/landcover.dart';
+import 'connectors/water.dart';
 import 'dataset.dart';
 import 'intel_controller.dart';
 import 'intel_sheets.dart' show monthLabel, rainTimeLabel, agoText;
@@ -21,6 +22,8 @@ List<String> readableLayersOn(IntelState s) => [
       if (s.active.contains('chirps') && s.resultOf('chirps').grid != null && s.resultOf('chirps').validTime != null) 'chirps',
       if (s.active.contains('landcover') && s.resultOf('landcover').tiles != null) 'landcover',
       if (s.active.contains('rain') && s.resultOf('rain').tiles != null) 'rain',
+      for (final w in waterLayers)
+        if (s.active.contains(w.id) && s.resultOf(w.id).tiles != null) w.id,
       for (final g in govLayers)
         if (s.active.contains(g.id) && s.resultOf(g.id).tiles != null) g.id,
     ];
@@ -68,6 +71,7 @@ class PointDataCard extends ConsumerWidget {
               explain: (r) => r.noData ? null : kLandCoverMeaning[r.label],
               footer: tr('10 m pixel, Sentinel-2 (Impact Observatory, Microsoft, Esri).'),
             ),
+          _ when waterLayer(id) != null => _waterRow(waterLayer(id)!),
           _ when govLayer(id) != null => _GovRow(key: ValueKey('$id$lonLat'), layer: govLayer(id)!, lonLat: lonLat, zoom: zoom),
           _ => _AsyncRow(
               key: ValueKey('rain${s.resultOf('rain').tiles}$lonLat'),
@@ -90,6 +94,28 @@ class PointDataCard extends ConsumerWidget {
   }
 }
 
+extension on PointDataCard {
+  /// A flood & water layer: the provider class under the finger, with the exact value where it has one.
+  Widget _waterRow(WaterLayer w) => _AsyncRow(
+        key: ValueKey('${w.id}$lonLat'),
+        icon: Icons.flood_outlined,
+        title: tr(w.def.name),
+        tag: w.def.kind == DataKind.model ? tr('Model') : tr('Historical'),
+        read: () => waterAt(w, lonLat[0], lonLat[1], zoom),
+        explain: (r) {
+          if (r.noData) return null;
+          final v = r.value?.round();
+          final exact = switch (w.id) {
+            'gsw-occurrence' when v != null => trf('Water in {p}% of clear satellite views, 1984–2021.', {'p': v}),
+            'gsw-seasonality' when v != null => trf('Water {n} of 12 months in 2021.', {'n': v}),
+            _ => null,
+          };
+          return [?exact, if (w.meaning[r.label] case final m?) tr(m)].join(' ');
+        },
+        footer: tr(w.attribution),
+      );
+}
+
 class _Row extends StatelessWidget {
   const _Row({required this.icon, required this.title, required this.tag, required this.child});
   final IconData icon;
@@ -108,7 +134,7 @@ class _Row extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              Tag(tag, color: tag == tr('Model') ? data.model : (tag == tr('Reference') ? data.historical : data.observation)),
+              Tag(tag, color: tag == tr('Model') ? data.model : (tag == tr('Reference') || tag == tr('Historical') ? data.historical : data.observation)),
             ]),
             const SizedBox(height: 2),
             child,

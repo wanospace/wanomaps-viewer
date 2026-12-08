@@ -7,6 +7,7 @@ import 'connectors/firms.dart';
 import 'connectors/gov_maps.dart';
 import 'connectors/landcover.dart';
 import 'connectors/rain.dart';
+import 'connectors/water.dart';
 import 'connectors/weather.dart';
 import 'dataset.dart';
 
@@ -84,12 +85,14 @@ const basemapDatasets = [
 ];
 
 /// Datasets fetched by a connector and drawn as overlays (points or raster tiles).
-final overlayDatasets = [firmsDataset, rainDataset, chirpsDataset, landCoverDataset, for (final g in govLayers) g.def];
+final overlayDatasets = [firmsDataset, rainDataset, chirpsDataset, landCoverDataset,
+  for (final w in waterLayers) w.def, for (final g in govLayers) g.def];
 
 /// Raster overlays, bottom → top, with the zoom up to which the provider has tiles and the credit.
 final rasterOverlays = <(String id, int maxZoom, String attribution)>[
   ('landcover', kLandCoverMaxZoom, 'Land cover: Impact Observatory, Microsoft, Esri (CC BY 4.0)'),
   ('chirps', 0, 'Monthly rainfall: CHIRPS v3, Climate Hazards Center UCSB'), // one picture, not tiles
+  for (final w in waterLayers) (w.id, w.maxZoom, w.attribution),
   // government thematic maps above the full-cover rasters, boundaries on top
   for (final g in govLayers) (g.id, 18, g.attribution),
   ('rain', kImergMaxZoom, 'Rain: NASA GPM IMERG / GIBS'),

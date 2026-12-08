@@ -14,6 +14,7 @@ import 'catalog.dart';
 import 'connectors/chirps.dart';
 import 'connectors/gov_maps.dart';
 import 'connectors/landcover.dart';
+import 'connectors/water.dart';
 import 'connectors/rain.dart';
 import 'connectors/weather.dart' show zoneName;
 import 'dataset.dart';
@@ -106,7 +107,7 @@ class CategoryIcon extends StatelessWidget {
 
 /// One line describing a layer's current state. "Empty" and "no data" read differently on purpose.
 String resultLine(LayerResult r, DatasetDef d, IntelState s) {
-  if (d.type == DataType.raster || govLayer(d.id) != null) {
+  if (d.type == DataType.raster || d.type == DataType.tiles || govLayer(d.id) != null) {
     return switch (r.status) {
       FetchStatus.idle => tr('Not loaded'),
       FetchStatus.loading => tr('Loading…'),
@@ -278,6 +279,41 @@ class LandCoverLegend extends StatelessWidget {
             ),
           ]),
         ),
+      Text(tr('Tap the map to see the class at a point.'), style: TextStyle(fontSize: 11.5, color: muted)),
+    ]);
+  }
+}
+
+/// Flood & water layer classes with what each means, and what no colour means.
+class WaterLegend extends StatelessWidget {
+  const WaterLegend(this.layer, {super.key});
+  final WaterLayer layer;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final (name, c) in layer.legend)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+                width: 14,
+                height: 14,
+                margin: const EdgeInsets.only(top: 2),
+                decoration: BoxDecoration(color: Color(c), border: Border.all(color: Colors.black26))),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: tr(name), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                if (layer.meaning[name] != null)
+                  TextSpan(text: ' · ${tr(layer.meaning[name]!)}', style: TextStyle(fontSize: 12, color: muted)),
+              ])),
+            ),
+          ]),
+        ),
+      Text(tr(layer.empty), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 4),
       Text(tr('Tap the map to see the class at a point.'), style: TextStyle(fontSize: 11.5, color: muted)),
     ]);
   }
@@ -615,6 +651,7 @@ class _Details extends ConsumerWidget {
                 const SizedBox(height: 8),
                 const LandCoverLegend(),
               ],
+              if (waterLayer(def.id) case final w?) ...[const SizedBox(height: 10), WaterLegend(w)],
               if (govLayer(def.id) case final g?) ...[
                 const SizedBox(height: 10),
                 GovLegend(g),

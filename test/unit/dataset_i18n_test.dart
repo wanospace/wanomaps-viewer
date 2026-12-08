@@ -6,6 +6,7 @@ import 'package:wanomaps_viewer/app/whats_new.dart';
 import 'package:wanomaps_viewer/intel/catalog.dart';
 import 'package:wanomaps_viewer/intel/connectors/gov_maps.dart';
 import 'package:wanomaps_viewer/intel/connectors/landcover.dart';
+import 'package:wanomaps_viewer/intel/connectors/water.dart';
 import 'package:wanomaps_viewer/intel/dataset.dart';
 
 /// Every text the catalogue shows about a dataset has an Indonesian entry.
@@ -21,6 +22,8 @@ void main() {
       for (final g in allGovLayers) ...[g.attribution, g.theme, for (final (l, _) in g.legend) l, ...g.fields.values],
       for (final (n, _) in kLandCoverLegend) n,
       ...kLandCoverMeaning.values,
+      for (final w in waterLayers) ...[w.attribution, w.theme, w.empty, for (final (l, _) in w.legend) l, ...w.meaning.values],
+      'Water in {p}% of clear satellite views, 1984–2021.', 'Water {n} of 12 months in 2021.',
       kTagline, kAppSummary, ...kFeatures,
       for (final k in NoteKind.values) k.label,
       for (final r in kReleases) ...[r.title, for (final (_, n) in r.notes) n],

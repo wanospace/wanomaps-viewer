@@ -12,6 +12,7 @@ import 'connectors/chirps.dart';
 import 'connectors/gov_maps.dart';
 import 'connectors/firms.dart';
 import 'connectors/landcover.dart';
+import 'connectors/water.dart';
 import 'connectors/rain.dart';
 import 'connectors/weather.dart';
 import 'dataset.dart';
@@ -110,6 +111,9 @@ class IntelController extends Notifier<IntelState> {
     _connectors['rain'] = RainConnector(_cache!);
     _connectors['landcover'] = LandCoverConnector();
     _connectors['chirps'] = ChirpsConnector(_cache!);
+    for (final w in waterLayers) {
+      _connectors[w.id] = WaterConnector(w);
+    }
     for (final g in govLayers) {
       _connectors[g.id] = GovConnector(g);
     }

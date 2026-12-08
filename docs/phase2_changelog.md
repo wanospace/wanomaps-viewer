@@ -1,6 +1,28 @@
 # Phase 2 changelog — Core GIS features
 > Older development log (v0.3–0.15, the first "Phase 2 — core GIS" stage). The Phase 02 log that follows the 2026-12-04 audit is in [phase2/phase2_changelog.md](phase2/phase2_changelog.md).
 
+## Flood & water layers (Map intelligence, 2026-12-08)
+Three new keyless layers in the "Flood & Water" category (`lib/intel/connectors/water.dart`), each with a legend
+that explains every class and what *no colour* means, opacity, an on-map pill, print legend and a tap reading:
+- **Surface water history 1984–2021 (how often)** — JRC Global Surface Water v1.4 occurrence tiles
+  (`storage.googleapis.com/global-surface-water/tiles2021/occurrence`, z ≤ 13, 30 m). Kind *Historical*.
+  The tile ramp is red→blue with r + b = 255, so a tap gives the exact % of clear Landsat views with water.
+- **Surface water months per year (2021)** — the same service's seasonality tiles; 12 exact colours = 1–12 months.
+- **River flood hazard, 100-year (model)** — Copernicus EMS GloFAS WMS `FloodHazard100y` (EPSG:3857, ~90 m),
+  five depth classes matched to the service's own legend colours. Kind *Modelled*; "model" in its name, pill and
+  print title.
+- Transparent pixels read as "nothing recorded / not modelled — does not mean safe", never as zero or dry. A GSW
+  tile 404 is "no data". GSW is always read at z13 (exact colours, no downsampling blend).
+- Same server check as the other tile layers (`probeGovTiles`): a dead server turns the pill red, "… · no data".
+- Left out: **MERIT Hydro HAND** (no public tile service; only Google Earth Engine / file downloads),
+  **BGR WHYMAP** (services.bgr.de did not answer on the day; and Indonesia already has the 1:250,000 Badan Geologi
+  aquifer layers, much finer than WHYMAP's 1:25 million), **IHME** (Europe only).
+- Status line: tile datasets (`DataType.tiles`) now use the raster wording in `resultLine` (was "0 detections").
+- Checked on the wano35 emulator (release x86_64 build installed over the existing copy): all three draw, pills,
+  legend, opacity, and tap readings (floodplain near Amuntai: hazard "Moderate (1–3 m)"; sea: 98 %, 12 months).
+- Tests: `test/unit/water_layers_test.dart`; Indonesian texts in `lib/app/i18n_id.dart` (checked by
+  `dataset_i18n_test.dart`).
+
 ## 0.15.3 — Code audit fixes (import safety, track recovery, FIRMS honesty)
 - **Import refuses a bad uid** (`import_service.dart`): an invalid project or layer uid (`manifest.uid` issue) stops
   the import, like a version error. Before, a package with uid `../userdata` deleted the user-data folder next to

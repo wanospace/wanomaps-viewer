@@ -13,6 +13,7 @@ import 'package:image/image.dart' as img;
 
 import 'connectors/landcover.dart';
 import 'connectors/rain.dart';
+import 'connectors/water.dart';
 import 'http_cache.dart' show kIntelUserAgent;
 
 /// Tile column/row and the pixel inside a 256 px tile for [lon], [lat] at zoom [z] (Web Mercator).
@@ -85,6 +86,71 @@ String rainWords(double mmPerHour) => switch (mmPerHour) {
       < 20 => 'Heavy rain',
       _ => 'Very heavy rain',
     };
+
+// ------------------------------------------------------------------ flood & water
+
+/// GSW occurrence tiles: a straight red→blue ramp, blue = share of clear views with water
+/// (r + b = 255, g = 0). Classes as in [waterLayers]' legend.
+PointReading occurrenceFromPixel(int r, int g, int b, int a) {
+  final w = waterLayer('gsw-occurrence')!;
+  if (a == 0) return PointReading.none(w.empty);
+  if (g != 0 || (r + b - 255).abs() > 1) return const PointReading.none('Unknown class colour');
+  final pct = (b * 100 / 255).round();
+  final i = pct >= 100 ? 4 : (pct >= 75 ? 3 : pct ~/ 25);
+  final (name, c) = w.legend[i];
+  return PointReading.value(name, color: c, value: pct.toDouble());
+}
+
+/// GSW seasonality colours, 1 → 12 months (the provider's ramp from 99D9EA to 0000AA in 12 steps).
+const kSeasonalityColors = [
+  0x8CC6E4, 0x7FB4DF, 0x72A2DA, 0x6690D4, 0x597ECF, 0x4C6CCA, //
+  0x3F5AC4, 0x3348BF, 0x2636BA, 0x1924B4, 0x0C12AF, 0x0000AA,
+];
+
+PointReading seasonalityFromPixel(int r, int g, int b, int a) {
+  final w = waterLayer('gsw-seasonality')!;
+  if (a == 0) return PointReading.none(w.empty);
+  final m = kSeasonalityColors.indexOf((r << 16) | (g << 8) | b) + 1;
+  if (m == 0) return const PointReading.none('Unknown class colour');
+  final i = m <= 3 ? 0 : (m <= 6 ? 1 : (m <= 9 ? 2 : (m <= 11 ? 3 : 4)));
+  final (name, c) = w.legend[i];
+  return PointReading.value(name, color: c, value: m.toDouble());
+}
+
+/// GloFAS 100-year flood hazard: exact match to the service's legend colours.
+PointReading floodHazardFromPixel(int r, int g, int b, int a) {
+  final w = waterLayer('flood-hazard-100y')!;
+  if (a < 128) return PointReading.none(w.empty);
+  final rgb = (r << 16) | (g << 8) | b;
+  for (final (name, c) in w.legend) {
+    if ((c & 0xFFFFFF) == rgb) return PointReading.value(name, color: c);
+  }
+  return const PointReading.none('Unknown class colour');
+}
+
+/// What a water layer says at a point. GSW is read at its finest zoom (exact colours, no blending);
+/// a missing GSW tile (outside its coverage) is no data, not dry land.
+Future<PointReading> waterAt(WaterLayer w, double lon, double lat, double mapZoom) async {
+  final gsw = w.tiles.contains('{z}');
+  final z = gsw ? w.maxZoom : (mapZoom.floor() + 1).clamp(3, w.maxZoom);
+  final t = tilePixel(lon, lat, z);
+  final url = w.tiles
+      .replaceFirst('{z}/{x}/{y}', '$z/${t.x}/${t.y}')
+      .replaceFirst('{bbox-epsg-3857}', tileBbox3857(z, t.x, t.y));
+  final (int, int, int, int) px;
+  try {
+    px = await _pixel(url, t.px, t.py);
+  } on HttpException catch (e) {
+    if (gsw && e.message == 'HTTP 404') return const PointReading.none('No data here (outside the map or masked)');
+    rethrow;
+  }
+  final (r, g, b, a) = px;
+  return switch (w.id) {
+    'gsw-occurrence' => occurrenceFromPixel(r, g, b, a),
+    'gsw-seasonality' => seasonalityFromPixel(r, g, b, a),
+    _ => floodHazardFromPixel(r, g, b, a),
+  };
+}
 
 // ------------------------------------------------------------------ fetching
 

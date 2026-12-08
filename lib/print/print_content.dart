@@ -9,6 +9,7 @@ import '../app/app_info.dart' show kAppVersion;
 import '../intel/connectors/chirps.dart';
 import '../intel/connectors/gov_maps.dart';
 import '../intel/connectors/landcover.dart';
+import '../intel/connectors/water.dart';
 import '../intel/connectors/rain.dart';
 import '../intel/connectors/weather.dart' show zoneName;
 import '../intel/fire_style.dart';
@@ -38,6 +39,8 @@ List<String> mapThemes({required IntelState intel, bool project = false, bool im
     if (on.contains('chirps') && intel.resultOf('chirps').image != null) tr('Monthly Rainfall'),
     if (on.contains('rain') && intel.resultOf('rain').tiles != null) tr('Rain Now'),
     if (on.contains('landcover') && intel.resultOf('landcover').tiles != null) tr('Land Cover'),
+    for (final w in waterLayers)
+      if (on.contains(w.id) && intel.resultOf(w.id).tiles != null) tr(w.theme),
     for (final g in govLayers)
       if (on.contains(g.def.id) && intel.resultOf(g.def.id).tiles != null) tr(g.theme),
     if (project) tr('Project Data'),
@@ -173,6 +176,16 @@ PrintSheet composeSheet({
         note: tr('Sentinel-2 10 m (Esri, Impact Observatory). Plantations show as trees.'),
       ));
     }
+  }
+
+  for (final w in waterLayers) {
+    if (!on.contains(w.id) || !intel.resultOf(w.id).drawn) continue;
+    legend.add(LegendEntry(
+      tr(w.def.name),
+      symbol: LegendSymbol.classes,
+      classes: [for (final (label, color) in w.legend) (tr(label), color)],
+      note: '${tr(w.attribution)}. ${tr(w.empty)}',
+    ));
   }
 
   for (final g in govLayers) {

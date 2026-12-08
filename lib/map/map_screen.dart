@@ -38,6 +38,7 @@ import '../intel/intel_sheets.dart';
 import '../intel/point_data_sheet.dart';
 import '../intel/connectors/gov_maps.dart';
 import '../intel/connectors/landcover.dart' show landCoverYear;
+import '../intel/connectors/water.dart';
 import '../online/online.dart';
 import '../overlays/overlay_store.dart';
 import '../print/print_content.dart';
@@ -1227,6 +1228,8 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                           if (intel.active.contains('rain')) _rainPill(intel),
                           if (intel.active.contains('chirps')) _chirpsPill(intel),
                           if (intel.active.contains('landcover')) _landCoverPill(intel),
+                          for (final w in waterLayers)
+                            if (intel.active.contains(w.id)) _waterPill(w, intel.resultOf(w.id), scheme),
                           for (final g in govLayers)
                             if (intel.active.contains(g.def.id))
                               _govPill(g, intel.resultOf(g.def.id), scheme),
@@ -1537,6 +1540,17 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       color: failed ? scheme.error : Color(g.legend.first.$2 | 0xFF000000),
       label: failed ? trf('{name} · no data', {'name': tr(g.theme)}) : tr(g.theme),
       onTap: () => showDatasetDetails(context, g.def),
+    );
+  }
+
+  /// Flood & water pill; a model layer says so in its name, a failed server says "no data".
+  Widget _waterPill(WaterLayer w, LayerResult r, ColorScheme scheme) {
+    final failed = r.status == FetchStatus.error;
+    return StatusPill(
+      icon: failed ? Icons.cloud_off : Icons.flood_outlined,
+      color: failed ? scheme.error : Color(w.color),
+      label: failed ? trf('{name} · no data', {'name': tr(w.theme)}) : tr(w.theme),
+      onTap: () => showDatasetDetails(context, w.def),
     );
   }
 

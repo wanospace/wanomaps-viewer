@@ -577,4 +577,82 @@ const kIndonesian = <String, String>{
   'Little or no plants: open soil, sand, rock, newly cleared land, mines.': 'Sedikit atau tanpa tumbuhan: tanah terbuka, pasir, batuan, lahan baru dibuka, tambang.',
   'Open grass and shrubs with few trees: scrub, fallow land, young regrowth.': 'Rumput dan semak terbuka dengan sedikit pohon: belukar, lahan bera, tumbuhan muda.',
   'Cloud all year, so the satellite saw nothing: no information, not a land type.': 'Tertutup awan sepanjang tahun sehingga satelit tidak melihat apa-apa: tidak ada informasi, bukan jenis lahan.',
+  // flood & water layers (JRC Global Surface Water, GloFAS flood hazard)
+  'Surface water history 1984–2021 (how often)': 'Riwayat air permukaan 1984–2021 (seberapa sering)',
+  'Where satellites have seen water, and how often: the share of all clear Landsat views from 1984 to 2021 in which a 30 m pixel was water. Rarely-wet areas next to rivers are places that have flooded or been waterlogged before. Tap the map to read the percentage.':
+      'Di mana satelit pernah melihat air, dan seberapa sering: persentase dari semua citra Landsat cerah 1984–2021 yang menunjukkan piksel 30 m berisi air. Area yang jarang basah di dekat sungai adalah tempat yang pernah banjir atau tergenang. Ketuk peta untuk membaca persentasenya.',
+  'EC Joint Research Centre and Google (Global Surface Water v1.4, Pekel et al. 2016)': 'EC Joint Research Centre dan Google (Global Surface Water v1.4, Pekel dkk. 2016)',
+  'Free of charge, without restriction of use (Copernicus programme); cite EC JRC / Google': 'Gratis, tanpa batasan penggunaan (program Copernicus); sebutkan EC JRC / Google',
+  'Global (land and coasts)': 'Global (daratan dan pesisir)',
+  '30 m': '30 m',
+  'March 1984 – December 2021': 'Maret 1984 – Desember 2021',
+  'Occasional new versions': 'Versi baru sesekali',
+  'Seen by Landsat (30 m) only when there was no cloud: short floods under cloud, and water under trees or tall crops, are often missed. No colour does not mean the place never floods.':
+      'Terlihat oleh Landsat (30 m) hanya saat tidak berawan: banjir singkat di bawah awan, serta air di bawah pohon atau tanaman tinggi, sering tidak terekam. Tanpa warna tidak berarti tempat itu tidak pernah banjir.',
+  'Shows the past (1984–2021), not today and not a forecast.': 'Menunjukkan masa lalu (1984–2021), bukan kondisi hari ini dan bukan prakiraan.',
+  'Water rarely (under 25% of views)': 'Jarang berair (di bawah 25% citra)',
+  'Water sometimes (25–50%)': 'Kadang berair (25–50%)',
+  'Water often (50–75%)': 'Sering berair (50–75%)',
+  'Water most of the time (75–99%)': 'Hampir selalu berair (75–99%)',
+  'Always water (100%)': 'Selalu berair (100%)',
+  'Usually dry land that has been seen flooded or waterlogged at times.': 'Biasanya lahan kering yang sesekali terlihat banjir atau tergenang.',
+  'Wet in part of the years or seasons: floodplain, swamp edge, shifting river bank.': 'Basah pada sebagian tahun atau musim: dataran banjir, tepi rawa, tepi sungai yang berpindah.',
+  'Wet more often than dry: seasonal lake, swamp, river margin.': 'Lebih sering basah daripada kering: danau musiman, rawa, tepi sungai.',
+  'Nearly always water: rivers, lakes, ponds that sometimes shrink.': 'Hampir selalu air: sungai, danau, kolam yang kadang menyusut.',
+  'Permanent water: rivers, lakes, sea.': 'Air permanen: sungai, danau, laut.',
+  'No colour: water was never seen here in 1984–2021, or there were no clear views. It does not mean safe from flood.':
+      'Tanpa warna: air tidak pernah terlihat di sini pada 1984–2021, atau tidak ada citra cerah. Ini tidak berarti aman dari banjir.',
+  'Surface water: EC JRC / Google (Global Surface Water)': 'Air permukaan: EC JRC / Google (Global Surface Water)',
+  'Surface Water History': 'Riwayat Air Permukaan',
+  'Surface water months per year (2021)': 'Bulan berair per tahun (2021)',
+  'How many months of 2021 each 30 m pixel was water: 12 months is permanent water, a few months is seasonal water — land that is wet in the rainy season. Tap the map to read the months.':
+      'Berapa bulan dalam 2021 setiap piksel 30 m berisi air: 12 bulan berarti air permanen, beberapa bulan berarti air musiman — lahan yang basah di musim hujan. Ketuk peta untuk membaca jumlah bulannya.',
+  'One year: 2021': 'Satu tahun: 2021',
+  'One year only (2021): a wetter or drier year would look different.': 'Hanya satu tahun (2021): tahun yang lebih basah atau lebih kering akan terlihat berbeda.',
+  'Water 1–3 months': 'Berair 1–3 bulan',
+  'Water 4–6 months': 'Berair 4–6 bulan',
+  'Water 7–9 months': 'Berair 7–9 bulan',
+  'Water 10–11 months': 'Berair 10–11 bulan',
+  'Water all 12 months': 'Berair sepanjang 12 bulan',
+  'Seasonal water: wet in the rainiest months, dry the rest of the year.': 'Air musiman: basah pada bulan paling hujan, kering di sisa tahun.',
+  'Seasonal water for a large part of the year: floodplain, swamp.': 'Air musiman selama sebagian besar tahun: dataran banjir, rawa.',
+  'Water most of the year, dry in the driest months.': 'Berair hampir sepanjang tahun, kering pada bulan paling kering.',
+  'Almost permanent water.': 'Air hampir permanen.',
+  'No colour: no water seen here in 2021, or there were no clear views. It does not mean safe from flood.':
+      'Tanpa warna: tidak terlihat air di sini pada 2021, atau tidak ada citra cerah. Ini tidak berarti aman dari banjir.',
+  'Seasonal Water': 'Air Musiman',
+  'River flood hazard, 100-year (model)': 'Bahaya banjir sungai, periode ulang 100 tahun (model)',
+  'A computer model of the land a rare, large river flood could cover — a flood with a 1% chance each year — and how deep the water would be. It is a hazard model, not a record of a real flood. Tap the map to read the modelled depth class.':
+      'Model komputer tentang lahan yang dapat tergenang oleh banjir sungai besar yang jarang terjadi — banjir dengan peluang 1% setiap tahun — dan seberapa dalam airnya. Ini model bahaya, bukan catatan banjir yang benar-benar terjadi. Ketuk peta untuk membaca kelas kedalaman hasil model.',
+  'Copernicus Emergency Management Service — GloFAS, EC Joint Research Centre (global flood hazard maps)':
+      'Copernicus Emergency Management Service — GloFAS, EC Joint Research Centre (peta bahaya banjir global)',
+  'Copernicus EMS data, free and open with attribution (Copernicus data policy; JRC maps CC BY 4.0)':
+      'Data Copernicus EMS, gratis dan terbuka dengan atribusi (kebijakan data Copernicus; peta JRC CC BY 4.0)',
+  'Global, along larger rivers': 'Global, di sepanjang sungai besar',
+  'About 90 m grid': 'Grid sekitar 90 m',
+  'Long-term climatology (static map)': 'Klimatologi jangka panjang (peta statis)',
+  'Model, not observation: it shows what could flood in a 100-year event, not what has flooded.':
+      'Model, bukan pengamatan: menunjukkan apa yang dapat tergenang pada kejadian 100 tahunan, bukan yang pernah tergenang.',
+  'Only larger rivers are modelled. Floods from small streams, heavy local rain, tides or blocked drains are not included — no colour does not mean safe.':
+      'Hanya sungai besar yang dimodelkan. Banjir dari anak sungai kecil, hujan lokal lebat, pasang surut atau saluran tersumbat tidak termasuk — tanpa warna tidak berarti aman.',
+  'Does not include local dykes, drains or canals, and uses a global elevation model that sees the top of trees in forest and plantations.':
+      'Tidak memperhitungkan tanggul, drainase atau kanal setempat, dan memakai model elevasi global yang mengukur puncak pohon di hutan dan perkebunan.',
+  'Global scale: use for a first look, not for a site decision. Check local records and the ground.':
+      'Skala global: untuk gambaran awal, bukan untuk keputusan lokasi. Periksa catatan setempat dan kondisi lapangan.',
+  'Shallow (0.1–1 m)': 'Dangkal (0,1–1 m)',
+  'Moderate (1–3 m)': 'Sedang (1–3 m)',
+  'Deep (3–10 m)': 'Dalam (3–10 m)',
+  'Very deep (over 10 m)': 'Sangat dalam (lebih dari 10 m)',
+  'Permanent water body': 'Badan air permanen',
+  'Modelled water up to about knee to waist height in a 100-year flood.': 'Air hasil model setinggi lutut sampai pinggang pada banjir 100 tahunan.',
+  'Modelled water from waist height to well over head height in a 100-year flood.': 'Air hasil model dari setinggi pinggang sampai jauh di atas kepala pada banjir 100 tahunan.',
+  'Modelled deep water in a 100-year flood: valley floors and low floodplain.': 'Air dalam hasil model pada banjir 100 tahunan: dasar lembah dan dataran banjir rendah.',
+  'Modelled very deep water, mostly in the river channel and deep valleys.': 'Air sangat dalam hasil model, kebanyakan di alur sungai dan lembah dalam.',
+  'Lake or wide river that is water all the time (not a flood).': 'Danau atau sungai lebar yang selalu berair (bukan banjir).',
+  'No colour: not in the modelled 100-year flood area of a larger river. Small streams, local rain and tides are not modelled — it does not mean safe.':
+      'Tanpa warna: tidak termasuk area banjir 100 tahunan hasil model untuk sungai besar. Anak sungai kecil, hujan lokal dan pasang surut tidak dimodelkan — ini tidak berarti aman.',
+  'Flood hazard: Copernicus EMS GloFAS / EC JRC (model)': 'Bahaya banjir: Copernicus EMS GloFAS / EC JRC (model)',
+  'Flood Hazard (Model)': 'Bahaya Banjir (Model)',
+  'Water in {p}% of clear satellite views, 1984–2021.': 'Berair pada {p}% citra satelit cerah, 1984–2021.',
+  'Water {n} of 12 months in 2021.': 'Berair {n} dari 12 bulan pada 2021.',
 };
