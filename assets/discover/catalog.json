@@ -1,197 +1,341 @@
 {
- "version": 1,
- "maps": [
-  {
-   "id": "kaltim-provinsi",
-   "title": "Peta Administrasi Provinsi Kalimantan Timur",
-   "region": "Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kaltim-provinsi.pdf",
-   "thumb": "kaltim-provinsi.jpg",
-   "bbox": [
-    113.5964,
-    -3.0376,
-    119.9046,
-    3.1526
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kab-berau",
-   "title": "Peta Administrasi Kabupaten Berau",
-   "region": "Berau, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kab-berau.pdf",
-   "thumb": "kab-berau.jpg",
-   "bbox": [
-    116.0593,
-    0.2589,
-    119.1546,
-    3.295
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kab-kutai-timur",
-   "title": "Peta Administrasi Kabupaten Kutai Timur",
-   "region": "Kutai Timur, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kab-kutai-timur.pdf",
-   "thumb": "kab-kutai-timur.jpg",
-   "bbox": [
-    115.8463,
-    -0.6568,
-    119.1112,
-    2.5476
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kab-kutai-timur-desa",
-   "title": "Peta Batas Desa/Kelurahan Kabupaten Kutai Timur",
-   "region": "Kutai Timur, Kalimantan Timur",
-   "kind": "Batas desa",
-   "paper": "A3",
-   "file": "kab-kutai-timur-desa.pdf",
-   "thumb": "kab-kutai-timur-desa.jpg",
-   "bbox": [
-    115.9068,
-    -0.5975,
-    119.0507,
-    2.4883
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kab-kutai-kartanegara",
-   "title": "Peta Administrasi Kabupaten Kutai Kartanegara",
-   "region": "Kutai Kartanegara, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kab-kutai-kartanegara.pdf",
-   "thumb": "kab-kutai-kartanegara.jpg",
-   "bbox": [
-    114.9603,
-    -1.2475,
-    117.8991,
-    1.6384
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kota-bontang",
-   "title": "Peta Administrasi Kota Bontang",
-   "region": "Bontang, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kota-bontang.pdf",
-   "thumb": "kota-bontang.jpg",
-   "bbox": [
-    117.3759,
-    0.0151,
-    117.5778,
-    0.2134
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kab-paser",
-   "title": "Peta Administrasi Kabupaten Paser",
-   "region": "Paser, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kab-paser.pdf",
-   "thumb": "kab-paser.jpg",
-   "bbox": [
-    115.3145,
-    -2.467,
-    116.8982,
-    -0.9123
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kab-penajam-paser-utara",
-   "title": "Peta Administrasi Kabupaten Penajam Paser Utara",
-   "region": "Penajam Paser Utara, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kab-penajam-paser-utara.pdf",
-   "thumb": "kab-penajam-paser-utara.jpg",
-   "bbox": [
-    116.2,
-    -1.6289,
-    117.079,
-    -0.7657
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kota-balikpapan",
-   "title": "Peta Administrasi Kota Balikpapan",
-   "region": "Balikpapan, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kota-balikpapan.pdf",
-   "thumb": "kota-balikpapan.jpg",
-   "bbox": [
-    116.717,
-    -1.3037,
-    117.0344,
-    -0.992
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kota-samarinda",
-   "title": "Peta Administrasi Kota Samarinda",
-   "region": "Samarinda, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kota-samarinda.pdf",
-   "thumb": "kota-samarinda.jpg",
-   "bbox": [
-    116.9549,
-    -0.7329,
-    117.3973,
-    -0.2983
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kab-mahakam-ulu",
-   "title": "Peta Administrasi Kabupaten Mahakam Ulu",
-   "region": "Mahakam Ulu, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kab-mahakam-ulu.pdf",
-   "thumb": "kab-mahakam-ulu.jpg",
-   "bbox": [
-    113.7559,
-    -0.4036,
-    115.8468,
-    1.6501
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  },
-  {
-   "id": "kab-kutai-barat",
-   "title": "Peta Administrasi Kabupaten Kutai Barat",
-   "region": "Kutai Barat, Kalimantan Timur",
-   "kind": "Administrasi",
-   "paper": "A3",
-   "file": "kab-kutai-barat.pdf",
-   "thumb": "kab-kutai-barat.jpg",
-   "bbox": [
-    115.0528,
-    -1.2323,
-    116.7042,
-    0.3897
-   ],
-   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
-  }
- ]
+  "version": 1,
+  "maps": [
+    {
+      "id": "kaltim-provinsi",
+      "title": "Peta Administrasi Provinsi Kalimantan Timur",
+      "region": "Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kaltim-provinsi.pdf",
+      "thumb": "kaltim-provinsi.jpg",
+      "bbox": [
+        112.5576,
+        -2.9214,
+        120.9475,
+        3.0333
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-berau",
+      "title": "Peta Administrasi Kabupaten Berau",
+      "region": "Berau, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kab-berau.pdf",
+      "thumb": "kab-berau.jpg",
+      "bbox": [
+        115.9438,
+        0.5932,
+        119.271,
+        2.9587
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-kutai-timur",
+      "title": "Peta Administrasi Kabupaten Kutai Timur",
+      "region": "Kutai Timur, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kab-kutai-timur.pdf",
+      "thumb": "kab-kutai-timur.jpg",
+      "bbox": [
+        115.7245,
+        -0.3036,
+        119.2342,
+        2.1927
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-kutai-kartanegara",
+      "title": "Peta Administrasi Kabupaten Kutai Kartanegara",
+      "region": "Kutai Kartanegara, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kab-kutai-kartanegara.pdf",
+      "thumb": "kab-kutai-kartanegara.jpg",
+      "bbox": [
+        114.1999,
+        -1.3924,
+        118.6617,
+        1.7816
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kota-bontang",
+      "title": "Peta Administrasi Kota Bontang",
+      "region": "Bontang, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kota-bontang.pdf",
+      "thumb": "kota-bontang.jpg",
+      "bbox": [
+        117.3236,
+        0.0051,
+        117.6302,
+        0.2233
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-paser",
+      "title": "Peta Administrasi Kabupaten Paser",
+      "region": "Paser, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kab-paser.pdf",
+      "thumb": "kab-paser.jpg",
+      "bbox": [
+        114.9046,
+        -2.5453,
+        117.3091,
+        -0.8346
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-penajam-paser-utara",
+      "title": "Peta Administrasi Kabupaten Penajam Paser Utara",
+      "region": "Penajam Paser Utara, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kab-penajam-paser-utara.pdf",
+      "thumb": "kab-penajam-paser-utara.jpg",
+      "bbox": [
+        115.9725,
+        -1.6724,
+        117.3071,
+        -0.7226
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kota-balikpapan",
+      "title": "Peta Administrasi Kota Balikpapan",
+      "region": "Balikpapan, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kota-balikpapan.pdf",
+      "thumb": "kota-balikpapan.jpg",
+      "bbox": [
+        116.6512,
+        -1.3077,
+        117.1004,
+        -0.988
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kota-samarinda",
+      "title": "Peta Administrasi Kota Samarinda",
+      "region": "Samarinda, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kota-samarinda.pdf",
+      "thumb": "kota-samarinda.jpg",
+      "bbox": [
+        116.8403,
+        -0.7548,
+        117.5122,
+        -0.2766
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-mahakam-ulu",
+      "title": "Peta Administrasi Kabupaten Mahakam Ulu",
+      "region": "Mahakam Ulu, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kab-mahakam-ulu.pdf",
+      "thumb": "kab-mahakam-ulu.jpg",
+      "bbox": [
+        113.3018,
+        -0.4454,
+        116.3026,
+        1.6911
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-kutai-barat",
+      "title": "Peta Administrasi Kabupaten Kutai Barat",
+      "region": "Kutai Barat, Kalimantan Timur",
+      "kind": "Administrasi",
+      "paper": "A3",
+      "file": "kab-kutai-barat.pdf",
+      "thumb": "kab-kutai-barat.jpg",
+      "bbox": [
+        114.6254,
+        -1.3141,
+        117.1327,
+        0.4706
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-berau-desa",
+      "title": "Peta Batas Desa/Kelurahan Kabupaten Berau",
+      "region": "Berau, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kab-berau-desa.pdf",
+      "thumb": "kab-berau-desa.jpg",
+      "bbox": [
+        115.9438,
+        0.5932,
+        119.271,
+        2.9587
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-kutai-timur-desa",
+      "title": "Peta Batas Desa/Kelurahan Kabupaten Kutai Timur",
+      "region": "Kutai Timur, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kab-kutai-timur-desa.pdf",
+      "thumb": "kab-kutai-timur-desa.jpg",
+      "bbox": [
+        115.7245,
+        -0.3036,
+        119.2342,
+        2.1927
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-kutai-kartanegara-desa",
+      "title": "Peta Batas Desa/Kelurahan Kabupaten Kutai Kartanegara",
+      "region": "Kutai Kartanegara, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kab-kutai-kartanegara-desa.pdf",
+      "thumb": "kab-kutai-kartanegara-desa.jpg",
+      "bbox": [
+        114.1999,
+        -1.3924,
+        118.6617,
+        1.7816
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kota-bontang-desa",
+      "title": "Peta Batas Kelurahan Kota Bontang",
+      "region": "Bontang, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kota-bontang-desa.pdf",
+      "thumb": "kota-bontang-desa.jpg",
+      "bbox": [
+        117.3236,
+        0.0051,
+        117.6302,
+        0.2233
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-paser-desa",
+      "title": "Peta Batas Desa/Kelurahan Kabupaten Paser",
+      "region": "Paser, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kab-paser-desa.pdf",
+      "thumb": "kab-paser-desa.jpg",
+      "bbox": [
+        114.9046,
+        -2.5453,
+        117.3091,
+        -0.8346
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-penajam-paser-utara-desa",
+      "title": "Peta Batas Desa/Kelurahan Kabupaten Penajam Paser Utara",
+      "region": "Penajam Paser Utara, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kab-penajam-paser-utara-desa.pdf",
+      "thumb": "kab-penajam-paser-utara-desa.jpg",
+      "bbox": [
+        115.9725,
+        -1.6724,
+        117.3071,
+        -0.7226
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kota-balikpapan-desa",
+      "title": "Peta Batas Kelurahan Kota Balikpapan",
+      "region": "Balikpapan, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kota-balikpapan-desa.pdf",
+      "thumb": "kota-balikpapan-desa.jpg",
+      "bbox": [
+        116.6512,
+        -1.3077,
+        117.1004,
+        -0.988
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kota-samarinda-desa",
+      "title": "Peta Batas Kelurahan Kota Samarinda",
+      "region": "Samarinda, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kota-samarinda-desa.pdf",
+      "thumb": "kota-samarinda-desa.jpg",
+      "bbox": [
+        116.8403,
+        -0.7548,
+        117.5122,
+        -0.2766
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-mahakam-ulu-desa",
+      "title": "Peta Batas Desa/Kelurahan Kabupaten Mahakam Ulu",
+      "region": "Mahakam Ulu, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kab-mahakam-ulu-desa.pdf",
+      "thumb": "kab-mahakam-ulu-desa.jpg",
+      "bbox": [
+        113.3018,
+        -0.4454,
+        116.3026,
+        1.6911
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    },
+    {
+      "id": "kab-kutai-barat-desa",
+      "title": "Peta Batas Desa/Kelurahan Kabupaten Kutai Barat",
+      "region": "Kutai Barat, Kalimantan Timur",
+      "kind": "Batas desa",
+      "paper": "A3",
+      "file": "kab-kutai-barat-desa.pdf",
+      "thumb": "kab-kutai-barat-desa.jpg",
+      "bbox": [
+        114.6254,
+        -1.3141,
+        117.1327,
+        0.4706
+      ],
+      "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL) · relief AWS Terrain Tiles, Desember 2026"
+    }
+  ]
 }

@@ -36,6 +36,12 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.21.0', 'Atlas-style Discover maps and live start screen', [
+    (NoteKind.added, 'Discover: village maps for every regency and city of East Kalimantan (21 maps in total).'),
+    (NoteKind.improved, 'Discover maps have a new atlas-style layout: shaded relief, coloured elevation, a title panel with an inset map, and a scale bar and north arrow.'),
+    (NoteKind.improved, 'The start screen cards show map imagery: Discover, camera, where you are, and the satellite, terrain and topographic basemaps.'),
+    (NoteKind.fixed, 'Tapping a basemap on the start screen now switches the map to it right away.'),
+  ]),
   Release('0.20.1', 'Village and district boundaries in Discover', [
     (NoteKind.added, 'Discover: new A3 village map of Kutai Timur (all villages named, coloured by district).'),
     (NoteKind.improved, 'Every Discover map now shows district (kecamatan) and village boundaries from BPS (via OCHA HDX, CC BY-IGO).'),

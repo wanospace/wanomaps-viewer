@@ -1147,6 +1147,15 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _consumeTarget() : null);
       }
     });
+    // basemap chosen elsewhere (Home tiles): show it on the live map
+    ref.listen(settingsProvider.select((s) => s.basemap), (prev, next) {
+      if (prev == next) return;
+      final active = _activeBasemap?.layerId;
+      for (final id in built.basemapLayerIds) {
+        controller?.setLayerVisibility(id, id == active);
+      }
+      _checkOnline();
+    });
     ref.listen(annotationsProvider, (_, _) => _pushAnnotations());
     ref.listen(visibleTracksProvider, (_, _) => _pushTracks());
     ref.listen(tracksProvider, (_, _) => _pushTracks());

@@ -6,10 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../account/account.dart' show kMemberBasemaps;
+import '../account/account_screen.dart' show requireMember;
 import '../discover/discover.dart';
 import '../discover/discover_screen.dart';
 import '../gps/location.dart';
 import '../map/basemaps.dart';
+import '../map/hillshade_preview.dart';
 import '../userdata/timestamp_camera.dart';
 import 'brand.dart';
 import 'i18n.dart';
@@ -40,7 +43,8 @@ class HomeScreen extends ConsumerWidget {
     final maps = nearestFirst(ref.watch(discoverProvider).value ?? const <DiscoverMap>[], pos?.longitude, pos?.latitude);
     final lon = pos?.longitude ?? _fallback.lon, lat = pos?.latitude ?? _fallback.lat;
 
-    void useBasemap(String id) {
+    Future<void> useBasemap(String id) async {
+      if (kMemberBasemaps.contains(id) && !await requireMember(context, ref, 'The topographic map is for members.')) return;
       ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: id));
       ref.read(currentTabProvider.notifier).state = kTabMap;
     }
@@ -48,6 +52,7 @@ class HomeScreen extends ConsumerWidget {
     final slides = [
       _Slide(
         image: maps.where((m) => m.id == 'kaltim-provinsi').firstOrNull?.thumb,
+        live: const _LiveTiles(_topo, 116.6, 0.4, 7),
         kicker: tr('Discover'),
         title: tr('Ready-made maps of East Kalimantan'),
         action: tr('Browse maps'),
@@ -56,6 +61,7 @@ class HomeScreen extends ConsumerWidget {
       if (maps.isNotEmpty)
         _Slide(
           image: maps.first.thumb,
+          live: _LiveTiles(_terrain, maps.first.center[0], maps.first.center[1], 9, shaded: true),
           kicker: pos != null && maps.first.contains(lon, lat) ? tr('Where you are') : tr('Near you'),
           title: maps.first.title,
           action: tr('Open'),
@@ -63,6 +69,7 @@ class HomeScreen extends ConsumerWidget {
         ),
       _Slide(
         icon: Icons.photo_camera_outlined,
+        live: _LiveTiles(_s2, lon, lat, 14),
         kicker: tr('Camera'),
         title: tr('Photos stamped with time, coordinates and place'),
         action: tr('Take a photo'),
@@ -70,6 +77,7 @@ class HomeScreen extends ConsumerWidget {
       ),
       _Slide(
         icon: Icons.satellite_alt_outlined,
+        live: _LiveTiles(_s2, lon, lat, 10),
         kicker: tr('Basemap'),
         title: tr('Satellite, terrain, topographic or street map'),
         action: tr('Open satellite'),
@@ -199,8 +207,9 @@ class _LocationChip extends StatelessWidget {
 // ------------------------------------------------------------------ hero carousel
 
 class _Slide {
-  const _Slide({this.image, this.icon, required this.kicker, required this.title, required this.action, required this.onTap});
+  const _Slide({this.image, this.live, this.icon, required this.kicker, required this.title, required this.action, required this.onTap});
   final String? image; // asset
+  final _LiveTiles? live; // online imagery, drawn over the asset / gradient
   final IconData? icon;
   final String kicker, title, action;
   final VoidCallback onTap;
@@ -307,7 +316,16 @@ class _SlideCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(28),
           child: Stack(fit: StackFit.expand, children: [
             // background: the map itself drifting slowly, or a palette gradient with a large icon
-            if (img != null)
+            if (slide.live != null)
+              AnimatedBuilder(
+                animation: drift,
+                builder: (_, child) {
+                  final v = Curves.easeInOut.transform(drift.value);
+                  return Transform.scale(scale: 1.08 + v * 0.10, alignment: Alignment(-0.6 + v * 1.2, -0.2 + v * 0.4), child: child);
+                },
+                child: _LiveMap(slide.live!, fallback: img != null ? Image.asset(img, fit: BoxFit.cover) : null),
+              )
+            else if (img != null)
               AnimatedBuilder(
                 animation: drift,
                 builder: (_, child) {
@@ -324,8 +342,21 @@ class _SlideCard extends StatelessWidget {
                   builder: (_, _) => CustomPaint(painter: _ContourPainter(drift.value)),
                 ),
               ),
-            if (img == null)
-              Positioned(right: 22, top: 22, child: Icon(slide.icon, size: 64, color: kIvory.withValues(alpha: 0.9))),
+            if (slide.icon != null)
+              Positioned(
+                right: 18,
+                top: 18,
+                child: ClipOval(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      color: kForest.withValues(alpha: 0.35),
+                      child: Icon(slide.icon, size: 28, color: kIvory),
+                    ),
+                  ),
+                ),
+              ),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00173D2B), Color(0xB3173D2B)], stops: [0.35, 1]),
@@ -448,7 +479,9 @@ class _BasemapTile extends StatelessWidget {
                 width: 112,
                 height: 92,
                 foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: c.border)),
-                child: url == null
+                child: def.kind == BasemapKind.hillshade && def.tiles != null
+                    ? _LiveMap(_LiveTiles(def.tiles!, lon, lat, 10, shaded: true), fallback: fallback)
+                    : url == null
                     ? fallback
                     : Image.network(url, fit: BoxFit.cover, headers: const {'User-Agent': 'WanoMaps (mobile GIS app)'},
                         errorBuilder: (_, _, _) => fallback,
@@ -529,5 +562,58 @@ class _CameraCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+const _s2 = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg';
+const _topo = 'https://tile.opentopomap.org/{z}/{x}/{y}.png';
+const _terrain = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+
+/// Which online tiles a card shows: an XYZ template around [lon]/[lat] at zoom [z]
+/// ([shaded]: Terrarium elevation drawn as relief).
+class _LiveTiles {
+  const _LiveTiles(this.template, this.lon, this.lat, this.z, {this.shaded = false});
+  final String template;
+  final double lon, lat;
+  final int z;
+  final bool shaded;
+}
+
+/// A 3 × 3 block of web-map tiles centred on a point, covering its box. Tiles that fail (offline)
+/// leave [fallback] (or a palette gradient) showing.
+class _LiveMap extends StatelessWidget {
+  const _LiveMap(this.t, {this.fallback});
+  final _LiveTiles t;
+  final Widget? fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = 1 << t.z;
+    final cx = ((t.lon + 180) / 360 * n).floor();
+    final r = t.lat * math.pi / 180;
+    final cy = ((1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * n).floor();
+    String url(int x, int y) => t.template.replaceAll('{z}', '${t.z}').replaceAll('{x}', '${x % n}').replaceAll('{y}', '$y');
+    Widget tile(int x, int y) => SizedBox.square(
+          dimension: 256,
+          child: t.shaded
+              ? FutureBuilder(
+                  future: shadedTerrainTile(url(x, y)),
+                  builder: (_, s) => s.data == null ? const SizedBox() : Image.memory(s.data!, fit: BoxFit.cover, gaplessPlayback: true),
+                )
+              : Image.network(url(x, y), fit: BoxFit.cover, headers: const {'User-Agent': 'WanoMaps (mobile GIS app)'},
+                  errorBuilder: (_, _, _) => const SizedBox()),
+        );
+    return Stack(fit: StackFit.expand, children: [
+      fallback ?? const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [kForest, kPalm]))),
+      ClipRect(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (var dy = -1; dy <= 1; dy++)
+              Row(mainAxisSize: MainAxisSize.min, children: [for (var dx = -1; dx <= 1; dx++) tile(cx + dx, (cy + dy).clamp(0, n - 1))]),
+          ]),
+        ),
+      ),
+    ]);
   }
 }
