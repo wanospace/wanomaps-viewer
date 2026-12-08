@@ -179,3 +179,19 @@ String toGeoJson({List<Annotation> annotations = const [], List<(Track, List<Tra
   ];
   return const JsonEncoder.withIndent(' ').convert({'type': 'FeatureCollection', 'features': features});
 }
+
+/// What an export contains, by type, in words: "2 polygon(s) · 3 marker(s) · 1 track(s)".
+/// Shown before saving, so the user knows exactly what goes into the file.
+String exportSummary(Iterable<Annotation> annotations, Iterable<Track> tracks) {
+  int count(String g) => annotations.where((a) => a.geometryType == g).length;
+  final parts = [
+    if (count('Polygon') > 0) '${count('Polygon')} polygon(s)',
+    if (count('LineString') > 0) '${count('LineString')} line(s)',
+    if (count('Point') > 0) '${count('Point')} marker(s)',
+    if (tracks.isNotEmpty) '${tracks.length} track(s)',
+  ];
+  return parts.isEmpty ? 'nothing' : parts.join(' · ');
+}
+
+/// Local calendar day of an item, for "export by date" (null when the date is unknown).
+DateTime? exportDay(DateTime? t) => t == null ? null : DateTime(t.year, t.month, t.day);

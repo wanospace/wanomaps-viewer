@@ -50,6 +50,7 @@ import '../projects/import_service.dart';
 import '../projects/project_library.dart';
 import '../userdata/annotation.dart';
 import '../userdata/annotation_sheets.dart';
+import '../userdata/points_polygon_sheet.dart';
 import '../userdata/mark_sources.dart';
 import '../userdata/marker_photos.dart';
 import '../userdata/providers.dart';
@@ -76,6 +77,7 @@ final visibilityProvider = StateProvider<Map<String, bool>>((ref) => {});
 
 /// Session switch for the user's markers & drawings layer.
 final annotationsVisibleProvider = StateProvider<bool>((ref) => true);
+final userLabelsVisibleProvider = StateProvider<bool>((ref) => true); // labels of my drawings and tracks
 
 class MapScreen extends ConsumerWidget {
   const MapScreen({super.key});
@@ -197,6 +199,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       visibilityOverrides: ref.read(visibilityProvider),
       labelScale: settings.labelScale,
       opacity: ref.read(layerOpacityProvider),
+      roads: settings.onlineServices && (manifest != null || widget.overlays.isNotEmpty),
     );
     styleString = jsonEncode(built.style); // encoded once, not on every rebuild
     tool.addListener(_pushTool);
@@ -292,6 +295,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     await _pushFire();
     await _pushRasters();
     if (!ref.read(annotationsVisibleProvider)) _setAnnotationsVisible(false);
+    if (!ref.read(userLabelsVisibleProvider)) _setLabelsVisible(false);
     if (_restoringStyle) {
       // back from printing: the style as first loaded, so re-apply what was switched since
       _restoringStyle = false;
@@ -656,8 +660,15 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
 
   void _setAnnotationsVisible(bool v) {
     ref.read(annotationsVisibleProvider.notifier).state = v;
-    for (final id in ['u-ann-fill', 'u-ann-line', 'u-ann-point', 'u-ann-label']) {
+    for (final id in ['u-ann-fill', 'u-ann-line', 'u-ann-point', if (ref.read(userLabelsVisibleProvider)) 'u-ann-label']) {
       controller?.setLayerVisibility(id, v);
+    }
+  }
+
+  void _setLabelsVisible(bool v) {
+    ref.read(userLabelsVisibleProvider.notifier).state = v;
+    for (final id in kUserLabelLayers) {
+      controller?.setLayerVisibility(id, v && (id != 'u-ann-label' || ref.read(annotationsVisibleProvider)));
     }
   }
 
@@ -1082,12 +1093,29 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                         (ToolMode.drawPolygon, Icons.pentagon_outlined, 'A closed area'),
                       ])
               ListTile(leading: Icon(icon), title: Text(mode.title), subtitle: Text(sub), onTap: () => Navigator.pop(c, mode)),
+            if (!measure)
+              ListTile(
+                leading: const Icon(Icons.scatter_plot_outlined),
+                title: Text(tr('Polygon from points')),
+                subtitle: Text(tr('Markers checked in the field become one area; stray points are left out')),
+                onTap: () => Navigator.pop(c, ToolMode.none),
+              ),
             const SizedBox(height: 8),
           ],
         ),
       ),
     );
+    if (m == ToolMode.none) return _polygonFromPoints();
     if (m != null) _startTool(m);
+  }
+
+  Future<void> _polygonFromPoints() async {
+    final draft = await showPolygonFromPoints(context, ref.read(annotationsProvider));
+    if (draft == null || !mounted) return;
+    final a = await showAnnotationForm(context, draft, title: tr('Save polygon'));
+    if (a == null) return;
+    ref.read(annotationsProvider.notifier).upsert(a);
+    _goTo(MapTarget.geometry(a.geometry));
   }
 
   // ------------------------------------------------------------------ build
@@ -1204,7 +1232,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                               IconButton(
                                 tooltip: tr('Workspace'),
                                 icon: const Icon(Icons.folder_open_outlined),
-                                onPressed: () => ref.read(currentTabProvider.notifier).state = 1,
+                                onPressed: () => ref.read(currentTabProvider.notifier).state = kTabWorkspace,
                               ),
                             ],
                           ),
@@ -1578,6 +1606,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     final parts = <String>[
       if (b != null && b.attribution.isNotEmpty) b.attribution,
       if (widget.project != null) 'Project data: ${manifest?.projectName ?? 'WMP'}',
+      if (built.mapLayerIds.containsKey(kRoadsId) && !ref.read(hiddenOverlaysProvider).contains(kRoadsId)) kRoadsAttribution,
       if (shown('firms')) 'Fires: NASA FIRMS',
       for (final (id, _, attribution) in rasterOverlays)
         if (shown(id)) attribution,
@@ -1763,6 +1792,15 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       opacityOf: (key) => ref.read(layerOpacityProvider)[key] ?? 1,
       onOpacity: _setOpacity,
       onOverlayOrder: _setOverlayOrder,
+      roads: built.mapLayerIds.containsKey(kRoadsId)
+          ? UserLayerEntry(
+              icon: Icons.add_road,
+              title: tr('Roads (OpenStreetMap)'),
+              subtitle: tr('Drawn over the project so roads stay visible · online'),
+              visible: () => !ref.read(hiddenOverlaysProvider).contains(kRoadsId),
+              onToggle: (v) => _setOverlayVisible(kRoadsId, v),
+            )
+          : null,
       userLayers: [
         UserLayerEntry(
           icon: Icons.place_outlined,
@@ -1770,6 +1808,13 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
           subtitle: '${anns.length} item(s) · stored on this phone, not in the WMP',
           visible: () => ref.read(annotationsVisibleProvider),
           onToggle: _setAnnotationsVisible,
+        ),
+        UserLayerEntry(
+          icon: Icons.label_outline,
+          title: tr('Labels'),
+          subtitle: tr('Names and sizes of drawings, markers and tracks · also on prints'),
+          visible: () => ref.read(userLabelsVisibleProvider),
+          onToggle: _setLabelsVisible,
         ),
         for (final t in tracks)
           UserLayerEntry(
@@ -1886,6 +1931,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       visibilityOverrides: ref.read(visibilityProvider),
       labelScale: settings.labelScale,
       opacity: ref.read(layerOpacityProvider),
+      roads: settings.onlineServices && (manifest != null || widget.overlays.isNotEmpty),
     );
     final s = ref.read(intelProvider);
     final rasters = <PrintRaster>[];
@@ -1925,6 +1971,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       },
       rasters: rasters,
       annotationsVisible: ref.read(annotationsVisibleProvider),
+      labelsVisible: ref.read(userLabelsVisibleProvider),
       markerDots: {
         for (final m in fresh.images)
           m.id: (

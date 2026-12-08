@@ -145,4 +145,15 @@ void main() {
     OverlayItem item(String id, [int? order]) => OverlayItem('/x', {'id': id, 'name': id, 'kind': 'vector', 'draw_order': ?order});
     expect(inDrawingOrder([item('new'), item('b', 1), item('a', 0), item('newer')]).map((o) => o.id), ['a', 'b', 'new', 'newer']);
   });
+
+  test('roads: above project data, below my drawings, hideable', () {
+    final o = OverlayItem('/x', {'id': 'o1', 'name': 'o1', 'kind': 'vector'});
+    final b = buildProjectStyle(basemaps: const [], activeBasemap: '', glyphs: 'g', overlays: [o], roads: true, hiddenOverlays: {kRoadsId});
+    final ids = (b.style['layers'] as List).map((l) => '${(l as Map)['id']}').toList();
+    expect(ids.indexOf('$kRoadsId-line'), greaterThan(ids.indexOf('ovl-o1-fill')));
+    expect(ids.indexOf('$kRoadsId-line'), lessThan(ids.indexOf('u-ann-fill')));
+    final line = (b.style['layers'] as List).cast<Map>().firstWhere((l) => l['id'] == '$kRoadsId-line');
+    expect((line['layout'] as Map)['visibility'], 'none');
+    expect(buildProjectStyle(basemaps: const [], activeBasemap: '', glyphs: 'g').mapLayerIds.containsKey(kRoadsId), isFalse);
+  });
 }

@@ -23,6 +23,7 @@ Future<void> showLayerPanel(
   double Function(String key)? opacityOf,
   void Function(String key, double opacity)? onOpacity,
   void Function(List<OverlayItem> bottomFirst)? onOverlayOrder,
+  UserLayerEntry? roads, // OpenStreetMap roads drawn above the project
 }) async {
   final shown = overlays.reversed.toList(); // top of the list is drawn on top
   final tuning = <String>{}; // layers whose opacity row is open
@@ -46,7 +47,7 @@ Future<void> showLayerPanel(
                   ),
                 Switch(value: value, onChanged: (v) => setState(() => onChanged(v))),
               ]);
-          Widget fader(String key, {List<Widget> extra = const []}) {
+          Widget fader(String key, {List<Widget> extra = const [], void Function(double)? onSet}) {
             if (!tuning.contains(key) || onOpacity == null) return const SizedBox.shrink();
             final v = opacityOf?.call(key) ?? 1;
             return Padding(
@@ -58,7 +59,10 @@ Future<void> showLayerPanel(
                     min: 0.1,
                     divisions: 18,
                     label: '${(v * 100).round()} %',
-                    onChanged: (x) => setState(() => onOpacity(key, x)),
+                    onChanged: (x) => setState(() {
+                      onOpacity(key, x);
+                      onSet?.call(x);
+                    }),
                   ),
                 ),
                 SizedBox(width: 44, child: Text('${(v * 100).round()} %', style: Theme.of(context).textTheme.bodySmall)),
@@ -126,7 +130,46 @@ Future<void> showLayerPanel(
                 trailing: Tag(trf('{n} layers', {'n': m.layers.length})),
                 padding: const EdgeInsets.fromLTRB(4, Space.s, 0, Space.s),
               ),
-              Panel(children: walk(m.layerTree, 0)),
+              Panel(children: [
+                // whole project at once: hide it to see the basemap, or fade it to read roads under it
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.layers_outlined, size: 20),
+                  title: Text(tr('Whole project')),
+                  subtitle: Text(tr('Show, hide or fade all project layers')),
+                  onTap: () => setState(() {
+                    final v = !m.layers.any((l) => visibleOf(l.uid));
+                    for (final l in m.layers) {
+                      onToggle(l.uid, v);
+                    }
+                  }),
+                  trailing: switches(kProjectKey, m.layers.any((l) => visibleOf(l.uid)), (v) {
+                    for (final l in m.layers) {
+                      onToggle(l.uid, v);
+                    }
+                  }),
+                ),
+                if (tuning.contains(kProjectKey) && onOpacity != null)
+                  fader(kProjectKey, onSet: (x) {
+                    for (final l in m.layers) {
+                      onOpacity(l.uid, x);
+                    }
+                  }),
+                ...walk(m.layerTree, 0),
+              ]),
+            ],
+            if (roads != null) ...[
+              SectionLabel(tr('Above the project')),
+              Panel(children: [
+                SwitchListTile(
+                  dense: true,
+                  value: roads.visible(),
+                  onChanged: (v) => setState(() => roads.onToggle(v)),
+                  secondary: Icon(roads.icon, size: 20),
+                  title: Text(roads.title),
+                  subtitle: Text(roads.subtitle),
+                ),
+              ]),
             ],
             if (overlays.isNotEmpty) ...[
               SectionLabel(tr('My data'), trailing: Tag(tr('Files opened on this device'))),
@@ -188,6 +231,9 @@ Future<void> showLayerPanel(
     onOverlayOrder(bottomFirst);
   }
 }
+
+/// Opacity key of the "whole project" row (its value is only remembered for the slider).
+const kProjectKey = '__project__';
 
 /// A switchable entry for data created in the Viewer (markers, tracks).
 class UserLayerEntry {

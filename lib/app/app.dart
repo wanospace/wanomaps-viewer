@@ -3,19 +3,17 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+export 'home_screen.dart' show currentTabProvider, intelRequestProvider, kTabHome, kTabMap, kTabWorkspace, kTabSettings;
+
 import '../map/map_screen.dart';
 import '../projects/projects_screen.dart';
 import 'brand.dart';
+import 'home_screen.dart';
 import 'i18n.dart';
 import 'settings.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'whats_new.dart' show kTagline;
-
-final currentTabProvider = StateProvider<int>((ref) => 0); // the app opens on the map
-
-/// Bumped to ask the map to open Map intelligence (from the Workspace shortcut).
-final intelRequestProvider = StateProvider<int>((ref) => 0);
 
 /// Clean map view: every button hidden so the whole screen shows the map.
 final cleanMapProvider = StateProvider<bool>((ref) => false);
@@ -49,15 +47,16 @@ class _Shell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(currentTabProvider);
-    final clean = ref.watch(cleanMapProvider) && tab == 0;
+    final clean = ref.watch(cleanMapProvider) && tab == kTabMap;
     return Scaffold(
-      body: IndexedStack(index: tab, children: const [MapScreen(), ProjectsScreen(), SettingsScreen()]),
+      body: IndexedStack(index: tab, children: const [HomeScreen(), MapScreen(), ProjectsScreen(), SettingsScreen()]),
       bottomNavigationBar: clean
           ? null
           : NavigationBar(
               selectedIndex: tab,
               onDestinationSelected: (i) => ref.read(currentTabProvider.notifier).state = i,
               destinations: [
+                NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: tr('Home')),
                 NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: tr('Maps')),
                 NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: tr('Workspace')),
                 NavigationDestination(

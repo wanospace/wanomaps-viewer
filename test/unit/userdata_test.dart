@@ -238,4 +238,23 @@ void main() {
       expect((fs[2]['geometry'] as Map)['type'], 'MultiLineString');
     });
   });
+
+  test('map label: a drawn polygon shows its area, a marker only its name', () {
+    final poly = Annotation(id: 'p1', kind: AnnotationKind.drawing, geometryType: 'Polygon', name: 'Block A', coordinates: [
+      [117.0, -0.5], [117.0009, -0.5], [117.0009, -0.5009], [117.0, -0.5009], [117.0, -0.5]
+    ]);
+    final name = (poly.toFeature()['properties'] as Map)['name'] as String;
+    expect(name, startsWith('Block A\n'));
+    expect(name, contains('ha'));
+    final pt = Annotation(id: 'm1', kind: AnnotationKind.marker, geometryType: 'Point', name: 'Well', coordinates: [[117.0, -0.5]]);
+    expect((pt.toFeature()['properties'] as Map)['name'], 'Well');
+  });
+
+  test('export summary says what goes into the file; by date uses the local day', () {
+    Annotation a(String g) => Annotation(id: g, kind: AnnotationKind.drawing, geometryType: g, coordinates: [[117.0, -0.5]]);
+    expect(exportSummary([a('Polygon'), a('Polygon'), a('Point')], const []), '2 polygon(s) · 1 marker(s)');
+    expect(exportSummary(const [], const []), 'nothing');
+    expect(exportDay(DateTime(2026, 12, 8, 23, 59)), DateTime(2026, 12, 8));
+    expect(exportDay(null), isNull);
+  });
 }

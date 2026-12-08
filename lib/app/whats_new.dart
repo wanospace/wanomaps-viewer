@@ -36,6 +36,16 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.19.0', 'Home screen, labels, export choices, polygon from points', [
+    (NoteKind.added, 'Home screen with the main tasks; the map is one tap away.'),
+    (NoteKind.fixed, 'Markers, drawings and measurements no longer disappear when you open a WMP: they are kept on the phone for every project.'),
+    (NoteKind.added, 'Layers: show, hide or fade the whole project at once.'),
+    (NoteKind.added, 'Roads from OpenStreetMap drawn over the project, so a WMP no longer hides them (online, can be switched off).'),
+    (NoteKind.added, 'Labels on the map for drawings, markers and tracks; polygons show their area (e.g. 1.00 ha), also on printed PDF maps. Switch them off under Layers.'),
+    (NoteKind.improved, 'Export: choose by type, by date or item by item, and see exactly what goes into the file before saving.'),
+    (NoteKind.added, 'Polygon from points: markers checked in the field become one area; points far from the others are left out and listed.'),
+    (NoteKind.added, 'Map intelligence: surface water history and seasonality (JRC) and 100-year flood hazard (GloFAS model).'),
+  ]),
   Release('0.18.0', 'Phase 04: new look, area report, fire trend', [
     (NoteKind.improved, 'New look: calmer colours, one type scale and the same panels, tags and empty states on every screen, in light and dark mode.'),
     (NoteKind.improved, 'Map: buttons grouped into three small controls; print, zoom to data and clean map are under the More button.'),

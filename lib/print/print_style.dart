@@ -39,6 +39,7 @@ Map<String, Object?> printStyle(
   Map<String, Map<String, Object?>> data = const {},
   List<PrintRaster> rasters = const [], // bottom → top
   bool annotationsVisible = true,
+  bool labelsVisible = true, // labels of my drawings and tracks
   Map<String, ({String color, double radius})> markerDots = const {}, // runtime icon id → dot to draw instead
 }) {
   final style = (jsonDecode(jsonEncode(base)) as Map).cast<String, Object?>();
@@ -52,6 +53,7 @@ Map<String, Object?> printStyle(
     final id = l['id'] as String;
     if (_dropPrefixes.any(id.startsWith)) return true;
     if (id.startsWith('u-ann') && !annotationsVisible) return true;
+    if (!labelsVisible && (id == 'u-ann-label' || id == 'u-tracks-label')) return true;
     return false;
   });
   final pointAt = layers.indexWhere((l) => l['id'] == 'u-ann-point');

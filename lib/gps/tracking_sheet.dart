@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../geo/elevation.dart';
 import '../geo/geodesy.dart';
 import '../map/map_target.dart';
-import '../userdata/annotation.dart';
 import '../userdata/export_ui.dart';
 import '../userdata/providers.dart';
 import '../userdata/track.dart';
@@ -304,11 +303,12 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
         const SizedBox(height: 8),
         Consumer(builder: (context, ref, _) {
           final anns = ref.watch(annotationsProvider);
+          final all = ref.watch(tracksProvider).value ?? const <Track>[];
           return ListTile(
             leading: const Icon(Icons.ios_share),
-            title: Text(tr('Export markers & drawings')),
-            subtitle: Text('${anns.length} item(s) in the current project · ${anns.where((a) => a.kind == AnnotationKind.marker).length} marker(s)'),
-            onTap: () => exportUserData(context, annotations: anns, baseName: 'WanoMaps markers'),
+            title: Text(tr('Export my data')),
+            subtitle: Text(tr('Markers, drawings and tracks · pick by type, date or item')),
+            onTap: () => exportUserData(context, annotations: anns, tracks: all, baseName: 'WanoMaps data'),
           );
         }),
       ]),

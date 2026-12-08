@@ -175,7 +175,8 @@ class Annotation {
         'properties': {
           'ann_id': id,
           'kind': kind.name,
-          'name': kind == AnnotationKind.measurement ? '$displayName\n${measuredValue()}' : displayName,
+          // lines and polygons show their size too (e.g. "Block A\n1.00 ha"), so it can be read on a printed map
+          'name': measuredValue().isEmpty ? displayName : '$displayName\n${measuredValue()}',
           'color': color,
           'icon': markerImageId(symbol, color),
           'anchor': markerAnchor(symbol),
@@ -222,6 +223,51 @@ class AnnotationStore {
     }));
     tmp.renameSync(_file.path);
   }
+}
+
+/// Up to 0.18 every project had its own markers and drawings, so opening a WMP hid what was drawn
+/// before. Since 0.19 there is one set ([globalDir]) shown with any project. This moves the old
+/// per-project sets into it once: photos are copied (a clashing name gets a suffix), each item keeps
+/// its project in `project_uid`, and the old file is renamed `annotations.json.merged` as a backup.
+List<Annotation> mergeProjectAnnotations(String projectsRoot, String globalDir) {
+  final global = AnnotationStore(globalDir);
+  final items = global.load();
+  final root = Directory(projectsRoot);
+  if (!root.existsSync()) return items;
+  final ids = {for (final a in items) a.id};
+  var changed = false;
+  for (final d in root.listSync().whereType<Directory>()) {
+    final uid = d.uri.pathSegments.where((s) => s.isNotEmpty).last;
+    if (d.path == Directory(globalDir).path || uid == 'global') continue;
+    final store = AnnotationStore(d.path);
+    if (!store._file.existsSync()) continue;
+    for (final a in store.load()) {
+      if (!ids.add(a.id)) continue;
+      a.photos = [for (final f in a.photos) _copyPhoto(d.path, globalDir, f)];
+      a.extra['project_uid'] ??= uid;
+      items.add(a);
+    }
+    changed = true;
+    global.save(items); // saved before the old file is renamed, so nothing is lost on a crash
+    store._file.renameSync('${store._file.path}.merged');
+  }
+  if (changed) global.save(items);
+  return items;
+}
+
+String _copyPhoto(String fromDir, String toDir, String name) {
+  final src = File('$fromDir${Platform.pathSeparator}photos${Platform.pathSeparator}$name');
+  if (!src.existsSync()) return name;
+  final photos = Directory('$toDir${Platform.pathSeparator}photos')..createSync(recursive: true);
+  var target = name;
+  var dst = File('${photos.path}${Platform.pathSeparator}$target');
+  for (var i = 2; dst.existsSync() && dst.lengthSync() != src.lengthSync(); i++) {
+    final dot = name.lastIndexOf('.');
+    target = dot < 0 ? '${name}_$i' : '${name.substring(0, dot)}_$i${name.substring(dot)}';
+    dst = File('${photos.path}${Platform.pathSeparator}$target');
+  }
+  if (!dst.existsSync()) src.copySync(dst.path);
+  return target;
 }
 
 Map<String, Object?> featureCollection(Iterable<Map<String, Object?>> features) =>

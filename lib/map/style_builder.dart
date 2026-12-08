@@ -31,6 +31,32 @@ class BuiltStyle {
   final Map<String, (String, Map<String, num>)> fadeBase = {}; // layer id → type, opacity paint values at 100 %
 }
 
+/// Id of the OpenStreetMap roads layer (above the project) in [BuiltStyle.mapLayerIds] and the hidden set.
+const kRoadsId = 'osm-roads';
+const kRoadsAttribution = 'Roads: OpenFreeMap © OpenMapTiles, data © OpenStreetMap';
+
+/// Road lines only (no labels, so no extra glyphs), from OpenFreeMap vector tiles.
+/// shortcut: online only, no offline cache; upgrade to an offline MBTiles extract if field teams need it.
+void _addRoads(BuiltStyle out, Map<String, Object?> sources, List<Map<String, Object?>> layers, {required bool hidden}) {
+  sources[kRoadsId] = {'type': 'vector', 'url': 'https://tiles.openfreemap.org/planet', 'attribution': kRoadsAttribution};
+  final vis = hidden ? 'none' : 'visible';
+  final width = ['interpolate', ['linear'], ['zoom'], 8, 0.6, 12, 1.6, 16, 5];
+  final major = ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], true, false];
+  final filter = ['all', ['==', ['geometry-type'], 'LineString'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'track']]]];
+  layers.addAll([
+    {'id': '$kRoadsId-casing', 'type': 'line', 'source': kRoadsId, 'source-layer': 'transportation', 'minzoom': 8, 'filter': filter,
+      'layout': {'visibility': vis, 'line-cap': 'round', 'line-join': 'round'},
+      'paint': {'line-color': '#FFFFFF', 'line-width': ['*', width, 1.8], 'line-opacity': 0.9}},
+    {'id': '$kRoadsId-line', 'type': 'line', 'source': kRoadsId, 'source-layer': 'transportation', 'minzoom': 8, 'filter': filter,
+      'layout': {'visibility': vis, 'line-cap': 'round', 'line-join': 'round'},
+      'paint': {'line-color': ['case', major, '#E8A33D', ['==', ['get', 'class'], 'track'], '#9C7A54', '#8A8F98'], 'line-width': width}},
+  ]);
+  out.mapLayerIds[kRoadsId] = ['$kRoadsId-casing', '$kRoadsId-line'];
+}
+
+/// Labels of my drawings and tracks, switched together from the layer panel (and left out of prints when off).
+const kUserLabelLayers = ['u-ann-label', 'u-tracks-label'];
+
 /// Style layer marking where data layers drawn "below my maps" go (see [buildProjectStyle]).
 const kBelowMapsAnchor = 'anchor-below-maps';
 
@@ -51,6 +77,7 @@ BuiltStyle buildProjectStyle({
   Map<String, bool> visibilityOverrides = const {},
   double labelScale = 1.25,
   Map<String, double> opacity = const {}, // wmp layer uid / overlay id → 0..1, set in the layer panel
+  bool roads = false, // OpenStreetMap roads drawn above the project, so a WMP never hides them
 }) {
   final out = BuiltStyle();
   final sources = <String, Object?>{};
@@ -166,6 +193,7 @@ BuiltStyle buildProjectStyle({
     out.mapLayerIds[o.id] = ids;
   }
 
+  if (roads) _addRoads(out, sources, layers, hidden: hiddenOverlays.contains(kRoadsId));
   _applyOpacity(out, layers, opacity);
   addUserLayers(out, sources, layers);
 
@@ -330,6 +358,10 @@ void addUserLayers(BuiltStyle out, Map<String, Object?> sources, List<Map<String
       'paint': {'line-color': ['case', ['==', ['get', 'alt'], true], '#90A4AE', '#1565C0'], 'line-width': 5}},
     {'id': 'u-tracks-line', 'type': 'line', 'source': UserSource.tracks, 'layout': round,
       'paint': {'line-color': ['coalesce', ['get', 'color'], '#D81B60'], 'line-width': 4, 'line-opacity': 0.85}},
+    {'id': 'u-tracks-label', 'type': 'symbol', 'source': UserSource.tracks,
+      'layout': {'text-field': ['get', 'name'], 'text-font': kLabelFont, 'text-size': 12, 'symbol-placement': 'line',
+        'text-optional': true, 'symbol-spacing': 400},
+      'paint': {'text-color': '#880E4F', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.5}},
     {'id': 'u-live-line', 'type': 'line', 'source': UserSource.live, 'layout': round, 'paint': {'line-color': '#D81B60', 'line-width': 5}},
     {'id': 'u-sel-fill', 'type': 'fill', 'source': UserSource.selection, 'filter': poly, 'paint': {'fill-color': '#FFD600', 'fill-opacity': 0.25}},
     {'id': 'u-sel-line', 'type': 'line', 'source': UserSource.selection, 'filter': notPoint, 'layout': round,
@@ -342,10 +374,12 @@ void addUserLayers(BuiltStyle out, Map<String, Object?> sources, List<Map<String
       'paint': {'line-color': ['get', 'color'], 'line-width': ['get', 'width']}},
     {'id': 'u-ann-point', 'type': 'symbol', 'source': UserSource.annotations, 'filter': point,
       'layout': {'icon-image': ['get', 'icon'], 'icon-anchor': ['get', 'anchor'], 'icon-allow-overlap': true, 'icon-ignore-placement': true}},
-    {'id': 'u-ann-label', 'type': 'symbol', 'source': UserSource.annotations, 'minzoom': 11,
+    // polygons get their label in the middle, points under the marker; no minzoom so it prints at any scale
+    {'id': 'u-ann-label', 'type': 'symbol', 'source': UserSource.annotations,
       'layout': {
-        'text-field': ['get', 'name'], 'text-font': kLabelFont, 'text-size': 12, 'text-anchor': 'top',
-        'text-offset': [0, 0.6], 'text-optional': true, 'symbol-placement': 'point',
+        'text-field': ['get', 'name'], 'text-font': kLabelFont, 'text-size': 12,
+        'text-anchor': ['case', poly, 'center', 'top'], 'text-offset': ['case', poly, ['literal', [0, 0]], ['literal', [0, 0.6]]],
+        'text-optional': true, 'symbol-placement': 'point',
       },
       'paint': {'text-color': '#111827', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.5}},
     {'id': 'u-tool-fill', 'type': 'fill', 'source': UserSource.tool, 'filter': poly, 'paint': {'fill-color': '#2962FF', 'fill-opacity': 0.18}},

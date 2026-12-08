@@ -89,7 +89,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 if (last != null && await mayOpenFile(context, ref, projectKey(last))) {
                   openProject(ref, last);
                 } else if (last == null) {
-                  ref.read(currentTabProvider.notifier).state = 0;
+                  ref.read(currentTabProvider.notifier).state = kTabMap;
                 }
               },
             ),
@@ -110,7 +110,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               label: tr('Map intelligence'),
               detail: tr('Fire, rain, land'),
               onTap: () {
-                ref.read(currentTabProvider.notifier).state = 0;
+                ref.read(currentTabProvider.notifier).state = kTabMap;
                 ref.read(intelRequestProvider.notifier).state++;
               },
             ),
@@ -189,7 +189,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   ref.read(mapTargetProvider.notifier).state = a.geometryType == 'Point'
                       ? MapTarget.point(a.point[0], a.point[1])
                       : MapTarget.geometry(a.geometry);
-                  ref.read(currentTabProvider.notifier).state = 0;
+                  ref.read(currentTabProvider.notifier).state = kTabMap;
                 },
               ),
           ]),
@@ -273,7 +273,7 @@ void showOnMap(WidgetRef ref, OverlayItem o) {
   final b = o.bbox;
   if (b != null) ref.read(focusBoundsProvider.notifier).state = (id: o.id, bounds: [b.west, b.south, b.east, b.north]);
   ref.read(hiddenOverlaysProvider.notifier).toggle(o.id, true);
-  ref.read(currentTabProvider.notifier).state = 0;
+  ref.read(currentTabProvider.notifier).state = kTabMap;
 }
 
 void _showNotes(BuildContext context, OverlayItem o) => showModalBottomSheet<void>(
@@ -402,7 +402,7 @@ Future<void> _importBasemap(BuildContext context, WidgetRef ref, String path) as
   }
   ref.invalidate(offlineBasemapsProvider);
   ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: id));
-  ref.read(currentTabProvider.notifier).state = 0;
+  ref.read(currentTabProvider.notifier).state = kTabMap;
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Offline basemap added and selected'))));
 }
 
@@ -422,7 +422,7 @@ class _OfflineBasemapsSection extends ConsumerWidget {
             subtitle: Text('Raster MBTiles · zoom ${b.minZoom}–${b.maxZoom}'),
             onTap: () {
               ref.read(settingsProvider.notifier).update((s) => s.copyWith(basemap: 'offline-${b.id}'));
-              ref.read(currentTabProvider.notifier).state = 0;
+              ref.read(currentTabProvider.notifier).state = kTabMap;
             },
             trailing: IconButton(
               tooltip: tr('Remove'),
@@ -524,7 +524,7 @@ class _ProjectCard extends ConsumerWidget {
 void openProject(WidgetRef ref, ProjectSummary s) {
   ref.read(libraryProvider).value?.touch(s);
   ref.read(openProjectProvider.notifier).state = s;
-  ref.read(currentTabProvider.notifier).state = 0; // Maps
+  ref.read(currentTabProvider.notifier).state = kTabMap; // Maps
 }
 
 Future<void> importFromDevice(BuildContext context, WidgetRef ref, String path) async {

@@ -14,23 +14,23 @@ final userDataRootProvider = FutureProvider<String>((ref) async {
   return p.join(docs.path, 'wanomaps', 'userdata');
 });
 
-/// Annotations of the open project (or the "global" set with no project open). Re-opening the
-/// project reopens its markers and drawings, also after the .wmp is re-imported (same uid).
+/// All markers and drawings, shown whichever project is open (one set since 0.19; older
+/// per-project sets are merged in once, see [mergeProjectAnnotations]). New items remember the
+/// project that was open in `project_uid`, for export.
 class AnnotationsController extends Notifier<List<Annotation>> {
   AnnotationStore? _store;
   String? _dir;
 
-  /// Folder for marker photos of the open project.
+  /// Folder for marker photos.
   String? get photoDir => _dir == null ? null : p.join(_dir!, 'photos');
 
   @override
   List<Annotation> build() {
-    final uid = ref.watch(openProjectProvider)?.uid ?? 'global';
     final root = ref.watch(userDataRootProvider).value;
     if (root == null) return const [];
-    _dir = p.join(root, 'projects', uid);
+    _dir = p.join(root, 'projects', 'global');
     _store = AnnotationStore(_dir!);
-    return _store!.load();
+    return mergeProjectAnnotations(p.join(root, 'projects'), _dir!);
   }
 
   void _commit(List<Annotation> items) {
@@ -40,6 +40,8 @@ class AnnotationsController extends Notifier<List<Annotation>> {
 
   void upsert(Annotation a) {
     a.modified = DateTime.now();
+    final project = ref.read(openProjectProvider)?.uid;
+    if (project != null && !state.any((x) => x.id == a.id)) a.extra['project_uid'] ??= project;
     final i = state.indexWhere((x) => x.id == a.id);
     _commit(i < 0 ? [...state, a] : ([...state]..[i] = a));
   }
