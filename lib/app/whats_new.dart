@@ -36,6 +36,11 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.20.1', 'Village and district boundaries in Discover', [
+    (NoteKind.added, 'Discover: new A3 village map of Kutai Timur (all villages named, coloured by district).'),
+    (NoteKind.improved, 'Every Discover map now shows district (kecamatan) and village boundaries from BPS (via OCHA HDX, CC BY-IGO).'),
+    (NoteKind.fixed, 'Roads & rivers switches stay on after you turn them on, and the Discover map shows its map frames and pins.'),
+  ]),
   Release('0.20.0', 'Start screen, Discover maps, timestamp camera, roads & rivers', [
     (NoteKind.improved, 'New start screen: basemap, Discover and camera, with moving map cards. Export, polygon from points and Map intelligence stay in Maps.'),
     (NoteKind.added, 'Discover: 11 ready-made A3 maps of East Kalimantan (province and every regency/city), nearest first, searchable and shown on a map; add one to the map or read it.'),

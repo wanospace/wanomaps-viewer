@@ -649,5 +649,9 @@ const kIndonesianData = <String, String>{
   'Lowering the opacity of a project layer no longer turns its areas black.': 'Menurunkan opacity layer proyek tidak lagi membuat areanya hitam.',
   'New colours: Forest Green, Sage, Ivory and Harvest Gold.': 'Warna baru: Forest Green, Sage, Ivory dan Harvest Gold.',
   'Export my data is also under More on the map.': 'Ekspor data saya juga ada di menu More pada peta.',
+  'Village and district boundaries in Discover': 'Batas desa dan kecamatan di Discover',
+  'Discover: new A3 village map of Kutai Timur (all villages named, coloured by district).': 'Discover: peta A3 batas desa Kabupaten Kutai Timur (semua desa diberi nama, warna per kecamatan).',
+  'Every Discover map now shows district (kecamatan) and village boundaries from BPS (via OCHA HDX, CC BY-IGO).': 'Semua peta Discover kini memuat batas kecamatan dan desa dari BPS (lewat OCHA HDX, CC BY-IGO).',
+  'Roads & rivers switches stay on after you turn them on, and the Discover map shows its map frames and pins.': 'Saklar Jalan & sungai tetap menyala setelah dinyalakan, dan peta Discover menampilkan kotak cakupan serta pin.',
   'Start screen, Discover maps, timestamp camera, roads & rivers': 'Layar awal, peta Discover, kamera timestamp, jalan & sungai',
 };

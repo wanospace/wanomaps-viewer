@@ -174,10 +174,10 @@ Future<void> showDiscoverMap(BuildContext context, WidgetRef ref, DiscoverMap m)
                     final path = await _copyOut(m);
                     if (!c.mounted) return;
                     Navigator.pop(c);
-                    if (context.mounted) {
-                      Navigator.of(context).popUntil((r) => r.isFirst);
-                      await openPath(context, ref, path);
-                    }
+                    if (!context.mounted) return;
+                    // import first: openPath needs this screen alive to close its progress dialog
+                    await openPath(context, ref, path);
+                    if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
                   },
                 ),
               ),

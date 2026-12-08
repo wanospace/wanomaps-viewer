@@ -10,12 +10,12 @@
    "file": "kaltim-provinsi.pdf",
    "thumb": "kaltim-provinsi.jpg",
    "bbox": [
-    113.5976,
-    -2.6549,
-    119.9036,
-    2.77
+    113.5964,
+    -3.0376,
+    119.9046,
+    3.1526
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kab-berau",
@@ -26,12 +26,12 @@
    "file": "kab-berau.pdf",
    "thumb": "kab-berau.jpg",
    "bbox": [
-    116.0595,
-    0.4464,
-    119.1542,
-    3.1073
+    116.0593,
+    0.2589,
+    119.1546,
+    3.295
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kab-kutai-timur",
@@ -42,12 +42,28 @@
    "file": "kab-kutai-timur.pdf",
    "thumb": "kab-kutai-timur.jpg",
    "bbox": [
-    115.8464,
-    -0.4588,
-    119.1109,
-    2.3495
+    115.8463,
+    -0.6568,
+    119.1112,
+    2.5476
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
+  },
+  {
+   "id": "kab-kutai-timur-desa",
+   "title": "Peta Batas Desa/Kelurahan Kabupaten Kutai Timur",
+   "region": "Kutai Timur, Kalimantan Timur",
+   "kind": "Batas desa",
+   "paper": "A3",
+   "file": "kab-kutai-timur-desa.pdf",
+   "thumb": "kab-kutai-timur-desa.jpg",
+   "bbox": [
+    115.9068,
+    -0.5975,
+    119.0507,
+    2.4883
+   ],
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kab-kutai-kartanegara",
@@ -58,12 +74,12 @@
    "file": "kab-kutai-kartanegara.pdf",
    "thumb": "kab-kutai-kartanegara.jpg",
    "bbox": [
-    114.7532,
+    114.9603,
     -1.2475,
-    118.1063,
+    117.8991,
     1.6384
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kota-bontang",
@@ -74,12 +90,12 @@
    "file": "kota-bontang.pdf",
    "thumb": "kota-bontang.jpg",
    "bbox": [
-    117.3617,
+    117.3759,
     0.0151,
-    117.592,
+    117.5778,
     0.2134
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kab-paser",
@@ -90,12 +106,12 @@
    "file": "kab-paser.pdf",
    "thumb": "kab-paser.jpg",
    "bbox": [
-    115.2029,
+    115.3145,
     -2.467,
-    117.0098,
-    -0.9122
+    116.8982,
+    -0.9123
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kab-penajam-paser-utara",
@@ -106,12 +122,12 @@
    "file": "kab-penajam-paser-utara.pdf",
    "thumb": "kab-penajam-paser-utara.jpg",
    "bbox": [
-    116.138,
+    116.2,
     -1.6289,
-    117.141,
+    117.079,
     -0.7657
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kota-balikpapan",
@@ -122,12 +138,12 @@
    "file": "kota-balikpapan.pdf",
    "thumb": "kota-balikpapan.jpg",
    "bbox": [
-    116.7069,
-    -1.2931,
-    117.0445,
-    -1.0025
+    116.717,
+    -1.3037,
+    117.0344,
+    -0.992
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kota-samarinda",
@@ -138,12 +154,12 @@
    "file": "kota-samarinda.pdf",
    "thumb": "kota-samarinda.jpg",
    "bbox": [
-    116.9237,
+    116.9549,
     -0.7329,
-    117.4285,
+    117.3973,
     -0.2983
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kab-mahakam-ulu",
@@ -154,12 +170,12 @@
    "file": "kab-mahakam-ulu.pdf",
    "thumb": "kab-mahakam-ulu.jpg",
    "bbox": [
-    113.6738,
-    -0.3475,
-    115.9291,
-    1.5941
+    113.7559,
+    -0.4036,
+    115.8468,
+    1.6501
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   },
   {
    "id": "kab-kutai-barat",
@@ -170,12 +186,12 @@
    "file": "kab-kutai-barat.pdf",
    "thumb": "kab-kutai-barat.jpg",
    "bbox": [
-    114.9363,
+    115.0528,
     -1.2323,
-    116.8206,
+    116.7042,
     0.3897
    ],
-   "source": "© OpenStreetMap contributors (ODbL), Desember 2026"
+   "source": "BPS via OCHA HDX COD-AB (CC BY-IGO) · © OpenStreetMap contributors (ODbL), Desember 2026"
   }
  ]
 }
