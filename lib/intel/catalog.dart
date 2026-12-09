@@ -8,7 +8,6 @@ import 'connectors/gov_maps.dart';
 import 'connectors/landcover.dart';
 import 'connectors/rain.dart';
 import 'connectors/water.dart';
-import 'connectors/weather.dart';
 import 'dataset.dart';
 
 /// Reference layers that already exist as basemaps; activating one switches the basemap.
@@ -112,7 +111,8 @@ int rasterMinZoom(String id) => govLayer(id)?.minZoom ?? 0;
 int rasterTileSize(String id) => govLayer(id) != null ? kGovTileSize : 256;
 
 /// Not map layers: values for one place, opened from the catalogue.
-const pointDatasets = [weatherDataset];
+// shortcut: weather left Map intelligence for its own tab (its forecast is for one place, not a map layer)
+const pointDatasets = <DatasetDef>[];
 
 List<DatasetDef> get allDatasets => [...overlayDatasets, ...pointDatasets, for (final b in basemapDatasets) b.def];
 

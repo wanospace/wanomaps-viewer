@@ -36,6 +36,15 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.24.0', 'Weather tab, air quality and weather alerts', [
+    (NoteKind.added, 'Weather map in the Weather tab: radar (last hour, animated), satellite clouds, wind with arrows that show where it blows, temperature, rain in the next 24 hours, thunderstorm potential and waves. Each with a colour legend; tap the map for the value.'),
+    (NoteKind.improved, 'Marker symbols fold away: the category default is used unless you pick another, and symbol groups open only when needed.'),
+    (NoteKind.added, 'Add photos to a marker while editing it: with the WanoMaps stamp camera or from the gallery.'),
+    (NoteKind.added, 'Weather has its own tab: the forecast where you are, with a large card for now, the next 24 hours and the next days.'),
+    (NoteKind.added, 'Air quality in the Weather tab: US AQI with advice for working outdoors, the next 24 hours and PM2.5, PM10, ozone, NO2 and SO2 (Copernicus CAMS model).'),
+    (NoteKind.added, 'Weather alerts: a notification when a thunderstorm, heavy rain, strong heat or bad air is expected in the next hours where your phone is. Switch them on in the Weather tab.'),
+    (NoteKind.improved, 'The fire hotspots card opens the map with hotspots switched on. New animations on the fire and weather cards.'),
+  ]),
   Release('0.23.0', 'Your maps stay on top, one app for the field', [
     (NoteKind.improved, 'Data layers such as rainfall, land cover and aquifers are now drawn below your project and imported files, so they no longer hide your maps. Layers & legend has a new Data layers list to move each one on top or below.'),
     (NoteKind.added, 'Start screen cards for fire hotspots, weather and rain, and land and water: everything you can check in WanoMaps.'),

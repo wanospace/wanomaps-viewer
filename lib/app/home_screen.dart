@@ -11,6 +11,7 @@ import '../account/account_screen.dart' show requireMember;
 import '../discover/discover.dart';
 import '../discover/discover_screen.dart';
 import '../gps/location.dart';
+import '../intel/intel_controller.dart';
 import '../map/basemaps.dart';
 import '../map/hillshade_preview.dart';
 import '../userdata/timestamp_camera.dart';
@@ -20,7 +21,7 @@ import 'settings.dart';
 import 'theme.dart';
 
 /// Tabs of the app shell, in navigation-bar order.
-const kTabHome = 0, kTabMap = 1, kTabWorkspace = 2, kTabSettings = 3;
+const kTabHome = 0, kTabMap = 1, kTabWeather = 2, kTabWorkspace = 3, kTabSettings = 4;
 
 final currentTabProvider = StateProvider<int>((ref) => kTabHome); // the app opens on the start screen
 
@@ -54,7 +55,13 @@ class HomeScreen extends ConsumerWidget {
       ref.read(currentTabProvider.notifier).state = kTabMap;
     }
 
-    // the feature cards open Map intelligence, where fire, weather and land data live
+    // fire: straight to the map with hotspots switched on, nothing to look for
+    void openFire() {
+      ref.read(intelProvider.notifier).setActive('firms', true);
+      ref.read(currentTabProvider.notifier).state = kTabMap;
+    }
+
+    // land and water: Map intelligence, where those layers are chosen
     void openIntel() {
       ref.read(currentTabProvider.notifier).state = kTabMap;
       ref.read(intelRequestProvider.notifier).state++;
@@ -81,7 +88,7 @@ class HomeScreen extends ConsumerWidget {
         kicker: tr('Fire hotspots'),
         title: tr('See active fires from NASA satellites around you'),
         action: tr('View'),
-        onTap: openIntel,
+        onTap: openFire,
       ),
       _Slide(
         icon: Icons.photo_camera_outlined,
@@ -96,7 +103,7 @@ class HomeScreen extends ConsumerWidget {
         kicker: tr('Weather & rain'),
         title: tr('Forecast, rain now and monthly rainfall for any spot'),
         action: tr('Check'),
-        onTap: openIntel,
+        onTap: () => ref.read(currentTabProvider.notifier).state = kTabWeather,
       ),
       _Slide(
         art: const _LandArt(),
@@ -841,86 +848,201 @@ class _ViewfinderPainter extends CustomPainter {
   bool shouldRepaint(_ViewfinderPainter old) => old.t != t;
 }
 
-/// Fire hotspot card: a night map with a flame sending out rings, like a detection on the map.
+/// Fire hotspot card: an illustrated night map with a radar sweep; hotspots light up as the beam passes
+/// and fade again. Illustration only: the dots are not real detections.
 class _FireArt extends StatelessWidget {
   const _FireArt();
 
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
-        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1D1712), Color(0xFF3A1F10), kForest]))),
-        _Loop(seconds: 3, builder: (t) => CustomPaint(painter: _RingsPainter(t))),
-        const Align(alignment: Alignment(0.42, -0.38), child: Icon(Icons.local_fire_department, size: 46, color: Color(0xFFFF8A3D))),
+        _Loop(seconds: 4, builder: (t) => CustomPaint(painter: _RadarPainter(t))),
         _SourceChip(tr('NASA FIRMS satellites')),
       ]);
 }
 
-class _RingsPainter extends CustomPainter {
-  _RingsPainter(this.t);
+class _RadarPainter extends CustomPainter {
+  _RadarPainter(this.t);
   final double t;
+  // hotspot positions as fractions of the upper (visible) part of the card, with their angle from the centre
+  static final _spots = () {
+    final r = math.Random(11);
+    return [for (var i = 0; i < 14; i++) Offset(0.42 + r.nextDouble() * 0.54, 0.08 + r.nextDouble() * 0.52)];
+  }();
 
   @override
   void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    canvas.drawRect(Offset.zero & size,
+        Paint()..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF14211B), Color(0xFF1E2B22), Color(0xFF2A1A10)]).createShader(Offset.zero & size));
+    // the map: sea on the right, a coast, rivers and roads, faint grid
+    final coast = Path()..moveTo(w * 0.80, 0);
+    for (var y = 0.0; y <= h; y += 10) {
+      coast.lineTo(w * (0.80 + 0.05 * math.sin(y / 34) + 0.03 * math.sin(y / 11)), y);
+    }
+    final sea = Path.from(coast)
+      ..lineTo(w, h)
+      ..lineTo(w, 0)
+      ..close();
+    canvas.drawPath(sea, Paint()..color = const Color(0xFF16323F));
+    canvas.drawPath(coast, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.4..color = const Color(0xFF6FA3B5).withValues(alpha: 0.6));
+    final river = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = const Color(0xFF3F8FB0).withValues(alpha: 0.55);
+    for (final (y0, k) in [(0.22, 1.0), (0.48, -0.7)]) {
+      final p = Path()..moveTo(0, h * y0);
+      for (var x = 0.0; x <= w * 0.80; x += 8) {
+        p.lineTo(x, h * y0 + 10 * k * math.sin(x / 40) + 4 * math.sin(x / 13));
+      }
+      canvas.drawPath(p, river);
+    }
+    final road = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = const Color(0xFFC6A45A).withValues(alpha: 0.35);
+    canvas.drawPath(Path()..moveTo(w * 0.05, h * 0.62)..quadraticBezierTo(w * 0.40, h * 0.30, w * 0.78, h * 0.12), road);
+    canvas.drawPath(Path()..moveTo(w * 0.30, 0)..quadraticBezierTo(w * 0.35, h * 0.35, w * 0.62, h * 0.64), road);
     final grid = Paint()
-      ..color = kIvory.withValues(alpha: 0.06)
+      ..color = kIvory.withValues(alpha: 0.05)
       ..strokeWidth = 1;
-    for (var x = 0.0; x < size.width; x += 28) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+    for (var x = 0.0; x < w; x += 32) {
+      canvas.drawLine(Offset(x, 0), Offset(x, h), grid);
     }
-    for (var y = 0.0; y < size.height; y += 28) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    for (var y = 0.0; y < h; y += 32) {
+      canvas.drawLine(Offset(0, y), Offset(w, y), grid);
     }
-    final c = Offset(size.width * 0.71, size.height * 0.31);
-    for (var i = 0; i < 3; i++) {
-      final f = (t + i / 3) % 1;
-      canvas.drawCircle(
-          c,
-          20 + f * 70,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
-            ..color = const Color(0xFFFF8A3D).withValues(alpha: (1 - f) * 0.7));
+    // radar: rings and a rotating beam with a fading tail
+    final c = Offset(w * 0.68, h * 0.32), radius = w * 0.42;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0xFFFF8A3D).withValues(alpha: 0.18);
+    for (final f in [0.33, 0.66, 1.0]) {
+      canvas.drawCircle(c, radius * f, ring);
     }
+    final angle = t * math.pi * 2;
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(angle);
+    canvas.drawCircle(
+        Offset.zero,
+        radius,
+        Paint()
+          ..shader = SweepGradient(
+            startAngle: -0.9,
+            endAngle: 0,
+            colors: [const Color(0x00FF8A3D), const Color(0xFFFF8A3D).withValues(alpha: 0.35)],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: radius)));
+    canvas.drawLine(Offset.zero, Offset(radius, 0), Paint()..color = const Color(0xFFFFB27A)..strokeWidth = 1.6);
+    canvas.restore();
+    // hotspots: bright just after the beam passes, then fade out
+    for (final s in _spots) {
+      final p = Offset(w * s.dx, h * s.dy);
+      final d = p - c;
+      if (d.distance > radius) continue;
+      final since = ((angle - math.atan2(d.dy, d.dx)) % (math.pi * 2)) / (math.pi * 2); // 0 = beam just passed
+      final a = math.max(0.0, 1 - since * 1.6);
+      if (a <= 0) continue;
+      canvas.drawCircle(p, 9 * a + 2, Paint()..color = const Color(0xFFFF5A1F).withValues(alpha: 0.25 * a));
+      canvas.drawCircle(p, 3.2, Paint()..color = Color.lerp(const Color(0xFFFF5A1F), const Color(0xFFFFE08A), a)!.withValues(alpha: a));
+    }
+    canvas.drawCircle(c, 3, Paint()..color = const Color(0xFFFFB27A));
   }
 
   @override
-  bool shouldRepaint(_RingsPainter old) => old.t != t;
+  bool shouldRepaint(_RadarPainter old) => old.t != t;
 }
 
-/// Weather card: sun behind a cloud with rain falling.
+/// Weather card: the sky turns from sunshine to a thunderstorm with rain and lightning, and back.
 class _WeatherArt extends StatelessWidget {
   const _WeatherArt();
 
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
-        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF3E6E8E), Color(0xFF29505F), kForest]))),
-        _Loop(seconds: 1, builder: (t) => CustomPaint(painter: _RainPainter(t))),
-        const Align(alignment: Alignment(0.55, -0.62), child: Icon(Icons.wb_sunny_rounded, size: 40, color: Color(0xFFFFD27A))),
-        const Align(alignment: Alignment(0.40, -0.45), child: Icon(Icons.cloud_rounded, size: 64, color: Color(0xFFEFF3F5))),
-        const _SourceChip('Open-Meteo · NASA · CHIRPS'),
+        _Loop(seconds: 9, builder: (t) => CustomPaint(painter: _SkyPainter(t))),
+        const _SourceChip('Open-Meteo · CAMS'),
       ]);
 }
 
-class _RainPainter extends CustomPainter {
-  _RainPainter(this.t);
+class _SkyPainter extends CustomPainter {
+  _SkyPainter(this.t);
   final double t;
+
+  // 0 = sunny, 1 = storm: sunny until 0.25, storm builds to 0.40, storm until 0.80, clears by 0.95
+  double get _storm {
+    double ease(double x) => Curves.easeInOut.transform(x.clamp(0.0, 1.0));
+    if (t < 0.25) return 0;
+    if (t < 0.40) return ease((t - 0.25) / 0.15);
+    if (t < 0.80) return 1;
+    return 1 - ease((t - 0.80) / 0.15);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = const Color(0xFFBFE3F5).withValues(alpha: 0.55)
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    final rnd = math.Random(7);
-    final top = size.height * 0.30, fall = size.height * 0.35;
-    for (var i = 0; i < 26; i++) {
-      final x = size.width * (0.52 + rnd.nextDouble() * 0.30);
-      final y = top + ((rnd.nextDouble() + t) % 1) * fall;
-      canvas.drawLine(Offset(x, y), Offset(x - 3, y + 9), p);
+    final w = size.width, h = size.height, s = _storm;
+    final top = Color.lerp(const Color(0xFF4A90B8), const Color(0xFF26293A), s)!;
+    final mid = Color.lerp(const Color(0xFFE8C77E), const Color(0xFF3A4652), s)!;
+    canvas.drawRect(Offset.zero & size,
+        Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [top, mid, kForest], stops: const [0, 0.45, 0.8]).createShader(Offset.zero & size));
+    // sun with turning rays, fading behind the clouds
+    final sun = Offset(w * 0.72, h * 0.26);
+    if (s < 1) {
+      final a = 1 - s;
+      canvas.drawCircle(sun, 46, Paint()..shader = RadialGradient(colors: [const Color(0xFFFFE7A3).withValues(alpha: 0.8 * a), const Color(0x00FFE7A3)]).createShader(Rect.fromCircle(center: sun, radius: 46)));
+      final ray = Paint()
+        ..color = const Color(0xFFFFD27A).withValues(alpha: a)
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i < 10; i++) {
+        final an = i * math.pi / 5 + t * math.pi * 2;
+        canvas.drawLine(sun + Offset(math.cos(an), math.sin(an)) * 24, sun + Offset(math.cos(an), math.sin(an)) * 32, ray);
+      }
+      canvas.drawCircle(sun, 18, Paint()..color = const Color(0xFFFFD27A).withValues(alpha: a));
+    }
+    // clouds roll in from the right
+    void cloud(Offset c, double k, Color col) {
+      final p = Paint()..color = col;
+      canvas.drawCircle(c + Offset(-22 * k, 6 * k), 16 * k, p);
+      canvas.drawCircle(c, 22 * k, p);
+      canvas.drawCircle(c + Offset(24 * k, 4 * k), 18 * k, p);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(c.dx - 38 * k, c.dy, 80 * k, 22 * k), Radius.circular(11 * k)), p);
+    }
+
+    final shift = (1 - s) * w * 0.6;
+    final grey = Color.lerp(const Color(0xFFEFF3F5), const Color(0xFF5E6672), s)!;
+    cloud(Offset(w * 0.62 + shift, h * 0.24), 1.15, grey.withValues(alpha: 0.95 * s));
+    cloud(Offset(w * 0.84 + shift, h * 0.16), 0.85, Color.lerp(grey, Colors.black, 0.15)!.withValues(alpha: 0.9 * s));
+    // rain while the storm is on
+    if (s > 0.6) {
+      final rain = Paint()
+        ..color = const Color(0xFFBFE3F5).withValues(alpha: 0.6 * (s - 0.6) / 0.4)
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round;
+      final rnd = math.Random(5);
+      for (var i = 0; i < 34; i++) {
+        final x = w * (0.45 + rnd.nextDouble() * 0.5);
+        final y = h * 0.34 + ((rnd.nextDouble() + t * 9) % 1) * h * 0.32;
+        canvas.drawLine(Offset(x, y), Offset(x - 4, y + 10), rain);
+      }
+    }
+    // lightning: two quick strikes in the storm, with a flash over the sky
+    for (final at in [0.52, 0.68]) {
+      final f = (t - at) / 0.035;
+      if (f < 0 || f > 1) continue;
+      final a = 1 - f;
+      canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white.withValues(alpha: 0.28 * a));
+      final x0 = w * (at == 0.52 ? 0.60 : 0.80), y0 = h * 0.30;
+      final bolt = Path()
+        ..moveTo(x0, y0)
+        ..lineTo(x0 - 10, y0 + 22)
+        ..lineTo(x0 + 2, y0 + 22)
+        ..lineTo(x0 - 12, y0 + 52);
+      canvas.drawPath(bolt, Paint()..style = PaintingStyle.stroke..strokeWidth = 3..strokeJoin = StrokeJoin.round..color = const Color(0xFFFFF4B0).withValues(alpha: a));
     }
   }
 
   @override
-  bool shouldRepaint(_RainPainter old) => old.t != t;
+  bool shouldRepaint(_SkyPainter old) => old.t != t;
 }
 
 /// Land card: a mosaic of land cover classes, with a slow light passing over it.

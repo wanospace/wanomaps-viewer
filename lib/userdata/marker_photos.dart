@@ -116,13 +116,38 @@ Future<String?> captureMarkerPhoto(BuildContext context, WidgetRef ref,
   }
 }
 
+/// Copies a photo from the gallery into the project's `photos/` folder, unchanged (no stamp: it was not
+/// taken here and now). Returns its file name, or null when cancelled.
+Future<String?> pickMarkerPhoto(BuildContext context, WidgetRef ref) async {
+  final dir = ref.read(annotationsProvider.notifier).photoDir;
+  if (dir == null) return null;
+  final XFile? pick;
+  try {
+    pick = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2560, maxHeight: 2560, imageQuality: 92);
+  } on Exception catch (e) {
+    if (context.mounted) _snack(context, trf('Gallery could not be opened: {e}', {'e': e}));
+    return null;
+  }
+  if (pick == null) return null;
+  try {
+    final t = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final path = await savePhoto(dir, 'Gallery_${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}${two(t.second)}', await pick.readAsBytes());
+    return p.basename(path);
+  } on Object catch (e) {
+    if (context.mounted) _snack(context, trf('Photo could not be saved: {e}', {'e': e}));
+    return null;
+  }
+}
+
 void _snack(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 5)));
 
 /// Thumbnails of a marker's photos with a button to take another.
 class MarkerPhotoStrip extends ConsumerWidget {
-  const MarkerPhotoStrip({super.key, required this.annotation});
+  const MarkerPhotoStrip({super.key, required this.annotation, this.onChanged});
   final Annotation annotation;
+  final VoidCallback? onChanged; // set by the edit form: redraw, don't save yet
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -150,8 +175,34 @@ class MarkerPhotoStrip extends ConsumerWidget {
           style: OutlinedButton.styleFrom(fixedSize: const Size(92, 92), padding: EdgeInsets.zero,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
           onPressed: () async {
-            final name = await captureMarkerPhoto(context, ref, markerLonLat: a.point, title: a.displayName);
-            if (name != null) ref.read(annotationsProvider.notifier).upsert(a..photos = [...a.photos, name]);
+            final from = await showModalBottomSheet<String>(
+              context: context,
+              showDragHandle: true,
+              builder: (c) => SafeArea(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  ListTile(
+                    leading: const Icon(Icons.photo_camera_outlined),
+                    title: Text(tr('Take a photo with the WanoMaps stamp')),
+                    subtitle: Text(tr('Date, time, coordinates and place on the picture')),
+                    onTap: () => Navigator.pop(c, 'camera'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.photo_library_outlined),
+                    title: Text(tr('Choose from the gallery')),
+                    subtitle: Text(tr('A photo already on the phone, kept as it is')),
+                    onTap: () => Navigator.pop(c, 'gallery'),
+                  ),
+                ]),
+              ),
+            );
+            if (from == null || !context.mounted) return;
+            final name = from == 'camera'
+                ? await captureMarkerPhoto(context, ref, markerLonLat: a.point, title: a.displayName)
+                : await pickMarkerPhoto(context, ref);
+            if (name == null) return;
+            a.photos = [...a.photos, name];
+            // in the edit form the marker is saved with Save (a new one must not appear if cancelled)
+            onChanged == null ? ref.read(annotationsProvider.notifier).upsert(a) : onChanged!();
           },
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.add_a_photo_outlined),

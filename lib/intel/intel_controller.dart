@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'catalog.dart';
+import 'connectors/air.dart';
 import 'connectors/chirps.dart';
 import 'connectors/gov_maps.dart';
 import 'connectors/firms.dart';
@@ -84,6 +85,7 @@ class IntelState {
 class IntelController extends Notifier<IntelState> {
   File? _prefs;
   HttpCache? _cache;
+  final _cacheReady = Completer<HttpCache>(); // the Weather tab can ask before _load has finished
   final _connectors = <String, Connector>{};
   final _generation = <String, int>{};
   Timer? _timer;
@@ -107,6 +109,7 @@ class IntelController extends Notifier<IntelState> {
     final support = await getApplicationSupportDirectory();
     final cacheDir = await getApplicationCacheDirectory();
     _cache = HttpCache(p.join(cacheDir.path, 'intel'));
+    if (!_cacheReady.isCompleted) _cacheReady.complete(_cache);
     _connectors['firms'] = FirmsConnector(_cache!);
     _connectors['rain'] = RainConnector(_cache!);
     _connectors['landcover'] = LandCoverConnector();
@@ -179,9 +182,16 @@ class IntelController extends Notifier<IntelState> {
 
   /// Forecast for one place (not a map layer). Uses the same disk cache as the layers.
   Future<WeatherForecast> weatherAt(double lon, double lat, {bool force = false}) async {
-    final c = _cache;
-    if (c == null) throw ConnectorException('Still starting — try again in a moment.');
+    final c = _cache ?? await _cacheReady.future;
     return fetchWeather(c, lon, lat, force: force);
+  }
+
+  /// The shared download cache, once the app has set it up.
+  Future<HttpCache> weatherCache() async => _cache ?? await _cacheReady.future;
+
+  Future<AirQuality> airAt(double lon, double lat, {bool force = false}) async {
+    final c = _cache ?? await _cacheReady.future;
+    return fetchAir(c, lon, lat, force: force);
   }
 
   void setWindow(TimeWindow w) {

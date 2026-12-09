@@ -66,15 +66,39 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
                       }),
                     ),
                 ]),
-                label('Symbol'),
-                _SymbolGrid(ids: kMarkerSymbols, selected: a.symbol, color: a.color, onPick: (s) => setState(() => a.symbol = s)),
-                for (final (group, ids) in kMarkerIconGroups) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10, bottom: 4),
-                    child: Text(tr(group), style: t.labelMedium?.copyWith(color: Theme.of(c).colorScheme.onSurfaceVariant)),
+                // symbols fold away: the category default is used unless another one is picked
+                const SizedBox(height: 10),
+                Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    leading: MarkerSymbolIcon(symbol: a.symbol, color: a.color, size: 28),
+                    title: Text(tr('Symbol')),
+                    subtitle: Text(a.symbol == categoryOf(a.category).symbol ? tr('Category default · tap to choose another') : tr('Chosen symbol · tap to change')),
+                    childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (a.symbol != categoryOf(a.category).symbol)
+                        TextButton.icon(
+                          icon: const Icon(Icons.undo, size: 18),
+                          label: Text(tr('Use the category default')),
+                          onPressed: () => setState(() => a.symbol = categoryOf(a.category).symbol),
+                        ),
+                      _SymbolGrid(ids: kMarkerSymbols, selected: a.symbol, color: a.color, onPick: (s) => setState(() => a.symbol = s)),
+                      for (final (group, ids) in kMarkerIconGroups)
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(tr(group), style: t.labelLarge),
+                          trailing: ids.contains(a.symbol) ? MarkerSymbolIcon(symbol: a.symbol, color: a.color, size: 20) : null,
+                          initiallyExpanded: ids.contains(a.symbol),
+                          childrenPadding: const EdgeInsets.only(bottom: 8),
+                          expandedAlignment: Alignment.centerLeft,
+                          children: [_SymbolGrid(ids: ids, selected: a.symbol, color: a.color, onPick: (s) => setState(() => a.symbol = s))],
+                        ),
+                    ],
                   ),
-                  _SymbolGrid(ids: ids, selected: a.symbol, color: a.color, onPick: (s) => setState(() => a.symbol = s)),
-                ],
+                ),
               ],
               label('Colour'),
               Wrap(spacing: 8, runSpacing: 8, children: [
@@ -100,6 +124,10 @@ Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original
               if (!isMarker && a.geometryType == 'Polygon') ...[
                 label('Fill opacity ${(a.fillOpacity * 100).round()} %'),
                 Slider(value: a.fillOpacity.clamp(0, 1), divisions: 20, onChanged: (v) => setState(() => a.fillOpacity = v)),
+              ],
+              if (isMarker && a.geometryType == 'Point') ...[
+                label('Photos'),
+                MarkerPhotoStrip(annotation: a, onChanged: () => setState(() {})),
               ],
               const SizedBox(height: 14),
               TextField(

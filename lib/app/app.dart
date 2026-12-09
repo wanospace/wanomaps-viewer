@@ -3,7 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
-export 'home_screen.dart' show currentTabProvider, intelRequestProvider, kTabHome, kTabMap, kTabWorkspace, kTabSettings;
+export 'home_screen.dart' show currentTabProvider, intelRequestProvider, kTabHome, kTabMap, kTabWeather, kTabWorkspace, kTabSettings;
 
 import '../map/map_screen.dart';
 import '../projects/projects_screen.dart';
@@ -14,6 +14,9 @@ import 'settings.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'whats_new.dart' show kTagline;
+import '../gps/location.dart';
+import '../intel/weather_alerts.dart';
+import '../intel/weather_screen.dart';
 
 /// Clean map view: every button hidden so the whole screen shows the map.
 final cleanMapProvider = StateProvider<bool>((ref) => false);
@@ -47,9 +50,13 @@ class _Shell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(currentTabProvider);
+    // weather alerts check the forecast for the last place the phone was seen
+    ref.listen(locationProvider.select((g) => g.position), (_, pos) {
+      if (pos != null) rememberFix(pos.longitude, pos.latitude);
+    });
     final clean = ref.watch(cleanMapProvider) && tab == kTabMap;
     return Scaffold(
-      body: IndexedStack(index: tab, children: const [HomeScreen(), MapScreen(), ProjectsScreen(), SettingsScreen()]),
+      body: IndexedStack(index: tab, children: const [HomeScreen(), MapScreen(), WeatherScreen(), ProjectsScreen(), SettingsScreen()]),
       bottomNavigationBar: clean
           ? null
           : NavigationBar(
@@ -58,6 +65,7 @@ class _Shell extends ConsumerWidget {
               destinations: [
                 NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: tr('Home')),
                 NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: tr('Maps')),
+                NavigationDestination(icon: Icon(Icons.wb_cloudy_outlined), selectedIcon: Icon(Icons.wb_cloudy), label: tr('Weather')),
                 NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: tr('Workspace')),
                 NavigationDestination(
                   icon: Icon(Icons.settings_outlined),
