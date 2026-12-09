@@ -48,6 +48,22 @@ class LocationController extends Notifier<GpsState> {
   StreamSubscription<ServiceStatus>? _serviceSub;
   AppLifecycleListener? _life;
   bool _pausedByApp = false;
+  bool _notice = false; // the running notification is the track one
+  final _holders = <String>{}; // 'track', 'route': who needs GPS with the screen locked
+
+  /// Keep GPS running with the screen locked (foreground-service notification) for [who].
+  Future<bool> hold(String who) async {
+    _holders.add(who);
+    final ok = await start(background: true);
+    if (!ok) _holders.remove(who);
+    return ok;
+  }
+
+  /// [who] no longer needs background GPS; back to normal viewing GPS when nobody does.
+  Future<void> release(String who) async {
+    if (!_holders.remove(who) || _holders.isNotEmpty) return;
+    await start();
+  }
 
   @override
   GpsState build() {
@@ -77,7 +93,10 @@ class LocationController extends Notifier<GpsState> {
 
   /// Ask for permission if needed and start the position stream. Returns true when running.
   Future<bool> start({bool background = false}) async {
-    if (state.status == GpsStatus.active && state.background == background && _sub != null) return true;
+    background = background || _holders.isNotEmpty; // a plain start never drops a recording or navigation
+    final track = _holders.contains('track');
+    if (state.status == GpsStatus.active && state.background == background && _sub != null && _notice == track) return true;
+    _notice = track;
     state = state.copyWith(status: GpsStatus.starting);
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
@@ -106,9 +125,11 @@ class LocationController extends Notifier<GpsState> {
         // With a foreground-service notification Android keeps delivering fixes while the screen
         // is locked or the app is in the background — needed for tracking, not for plain viewing.
         foregroundNotificationConfig: background
-            ? const ForegroundNotificationConfig(
-                notificationTitle: 'WanoMaps is recording a track',
-                notificationText: 'GPS stays on while recording. Stop the track in WanoMaps to end it.',
+            ? ForegroundNotificationConfig(
+                notificationTitle: track ? 'WanoMaps is recording a track' : 'WanoMaps is navigating',
+                notificationText: track
+                    ? 'GPS stays on while recording. Stop the track in WanoMaps to end it.'
+                    : 'GPS stays on for the route. Stop the route in WanoMaps to end it.',
                 notificationChannelName: 'Track recording',
                 enableWakeLock: true,
                 setOngoing: true,
@@ -117,10 +138,8 @@ class LocationController extends Notifier<GpsState> {
       );
       _sub = Geolocator.getPositionStream(locationSettings: settings).listen(
         (p) => state = GpsState(status: GpsStatus.active, position: p, background: background),
-        onError: (Object e) => state = state.copyWith(
-          status: e is LocationServiceDisabledException ? GpsStatus.serviceDisabled : GpsStatus.error,
-          message: '$e',
-        ),
+        onError: (Object e) =>
+            state = state.copyWith(status: e is LocationServiceDisabledException ? GpsStatus.serviceDisabled : GpsStatus.error, message: '$e'),
       );
       state = GpsState(status: GpsStatus.active, position: state.position, background: background);
       _watchService();

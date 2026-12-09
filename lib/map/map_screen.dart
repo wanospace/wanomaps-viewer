@@ -22,6 +22,7 @@ import '../account/limits.dart';
 import '../app/app.dart';
 import '../app/settings.dart';
 import '../geo/geodesy.dart';
+import '../gps/battery.dart';
 import '../geo/utm.dart';
 import '../gps/compass.dart';
 import '../gps/location.dart';
@@ -122,13 +123,7 @@ class MapScreen extends ConsumerWidget {
       settings.refBelow.join(','),
       memberBasemap && !member, // re-created once a guest's member basemap is switched off
     ].join('|');
-    return _MapView(
-      key: ValueKey(key),
-      project: project,
-      overlays: overlays,
-      glyphs: glyphs,
-      basemapSettings: settings.basemapSettingsWith(offline),
-    );
+    return _MapView(key: ValueKey(key), project: project, overlays: overlays, glyphs: glyphs, basemapSettings: settings.basemapSettingsWith(offline));
   }
 }
 
@@ -166,6 +161,12 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   bool follow = false;
   Timer? _onlineTimer;
   AppLifecycleListener? _life; // no online checks while the app is hidden (screen off, tracking)
+  // While hidden (screen locked during a track or route) the map is not drawn: GPS updates are
+  // kept here, only the newest per source, and handed over on return instead of one per fix.
+  bool _hidden = false;
+  final _pendingSources = <String, Map<String, Object?>>{};
+  RouteResult? _shownRoute;
+  bool _navHeld = false;
   int _onlineFails = 0;
   bool _zoomOnFix = false; // first fix after pressing My location zooms in
   final _images = <String>{};
@@ -210,7 +211,27 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     tool.addListener(_pushTool);
     route.addListener(_pushRoute);
     _startOnlineChecks();
-    _life = AppLifecycleListener(onHide: () => _onlineTimer?.cancel(), onShow: _startOnlineChecks);
+    _life = AppLifecycleListener(
+      onHide: () {
+        _hidden = true;
+        _onlineTimer?.cancel();
+        // no sensor readings or map turns while nobody looks (they would pile up for the return)
+        _syncCompass();
+        if (_headingUp) ref.read(compassProvider.notifier).release();
+      },
+      onShow: _onShow,
+    );
+  }
+
+  /// Back from the background (screen unlocked): hand the map only the latest of each source.
+  void _onShow() {
+    _hidden = false;
+    if (_headingUp) ref.read(compassProvider.notifier).acquire();
+    _syncCompass();
+    final latest = Map.of(_pendingSources);
+    _pendingSources.clear();
+    latest.forEach(_setSource);
+    _startOnlineChecks();
   }
 
   void _startOnlineChecks() {
@@ -231,6 +252,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     loading.dispose();
     online.dispose();
     tool.dispose();
+    if (_navHeld) ref.read(locationProvider.notifier).release('route');
     route.dispose();
     super.dispose();
   }
@@ -265,9 +287,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       for (final o in widget.overlays.where((o) => o.onMap && !ref.read(hiddenOverlaysProvider).contains(o.id))) {
         final b = o.bbox;
         if (b == null) continue;
-        e = e == null
-            ? b
-            : BBox(math.min(e.west, b.west), math.min(e.south, b.south), math.max(e.east, b.east), math.max(e.north, b.north));
+        e = e == null ? b : BBox(math.min(e.west, b.west), math.min(e.south, b.south), math.max(e.east, b.east), math.max(e.north, b.north));
       }
     }
     if (e == null) return null;
@@ -296,7 +316,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     await _pushLive();
     await _pushGps();
     await _pushTool();
-    await _pushRoute();
+    await _pushRoute(force: true);
     await _pushFire();
     await _pushRasters();
     if (!ref.read(annotationsVisibleProvider)) _setAnnotationsVisible(false);
@@ -323,6 +343,10 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
 
   Future<void> _setSource(String id, Map<String, Object?> fc) async {
     if (!_ready || controller == null) return;
+    if (_hidden) {
+      _pendingSources[id] = fc;
+      return;
+    }
     try {
       await controller!.setGeoJsonSource(id, fc);
     } catch (_) {
@@ -361,11 +385,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   Future<void> _pushGps() async {
     final g = ref.read(locationProvider);
     final pos = g.position;
-    final on = g.status == GpsStatus.active || g.status == GpsStatus.starting;
-    if (on != _compassOn) {
-      _compassOn = on;
-      on ? ref.read(compassProvider.notifier).acquire() : ref.read(compassProvider.notifier).release();
-    }
+    _syncCompass();
     if (pos == null || g.status == GpsStatus.off) {
       _smooth.clear();
       _gpsTicker.stop();
@@ -384,6 +404,15 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     }
     _zoomOnFix = false;
     _kickGps();
+  }
+
+  /// The compass runs while GPS is on and the map can be seen (not with the screen locked).
+  void _syncCompass() {
+    final g = ref.read(locationProvider);
+    final on = !_hidden && (g.status == GpsStatus.active || g.status == GpsStatus.starting);
+    if (on == _compassOn) return;
+    _compassOn = on;
+    on ? ref.read(compassProvider.notifier).acquire() : ref.read(compassProvider.notifier).release();
   }
 
   /// Compass button: north up → heading up → north up.
@@ -409,9 +438,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       if (!mounted || !_headingUp || ref.read(compassProvider) != null) return;
       setState(() => _headingUp = false);
       ref.read(compassProvider.notifier).release();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(persist: false, content: Text(tr('This phone gives no compass reading.'))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(tr('This phone gives no compass reading.'))));
     });
   }
 
@@ -472,10 +499,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     final lon = _smooth.lon!, lat = _smooth.lat!, r = _smooth.accuracy ?? 0, h = _smooth.heading;
     final ring = [
       for (var i = 0; i <= 48; i++)
-        [
-          lon + r / (111320 * math.cos(lat * math.pi / 180)) * math.cos(i * math.pi / 24),
-          lat + r / 110540 * math.sin(i * math.pi / 24),
-        ],
+        [lon + r / (111320 * math.cos(lat * math.pi / 180)) * math.cos(i * math.pi / 24), lat + r / 110540 * math.sin(i * math.pi / 24)],
     ];
     // while recording, a short line joins the last recorded point to the moving dot
     final rec = ref.read(recorderProvider);
@@ -515,7 +539,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
           },
         ]),
       );
-      if (follow && !_cameraBusy && controller != null) await controller!.moveCamera(CameraUpdate.newLatLng(LatLng(lat, lon)));
+      if (follow && !_cameraBusy && !_hidden && controller != null) await controller!.moveCamera(CameraUpdate.newLatLng(LatLng(lat, lon)));
     } finally {
       _gpsDrawing = false;
     }
@@ -531,10 +555,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     final s = ref.read(intelProvider);
     final on = s.active.contains('firms');
     final r = s.resultOf('firms');
-    await _setSource(
-      kFireSource,
-      featureCollection(on ? fireMapFeatures(r, DateTime.now().toUtc(), s.opacityOf('firms')) : const []),
-    );
+    await _setSource(kFireSource, featureCollection(on ? fireMapFeatures(r, DateTime.now().toUtc(), s.opacityOf('firms')) : const []));
   }
 
   /// Raster intelligence layers (land cover, rain): added, replaced or removed on the live map.
@@ -603,10 +624,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                   ),
                 );
                 await c.addImageLayerBelow(layer, source, below);
-                await c.setLayerProperties(
-                  layer,
-                  RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0, rasterResampling: 'nearest'),
-                );
+                await c.setLayerProperties(layer, RasterLayerProperties(rasterOpacity: opacity, rasterFadeDuration: 0, rasterResampling: 'nearest'));
               } else {
                 // parts in order, each below the previous: the first part is on top and named
                 // like the layer, so layers above can still be placed relative to it
@@ -651,9 +669,40 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     }
   }
 
-  Future<void> _pushRoute() async {
+  Future<void> _pushRoute({bool force = false}) async {
+    if (route.navigating != _navHeld) _navChanged();
+    // navigation notifies on every fix: the line itself only changes with a new route
+    if (!force && identical(route.result, _shownRoute)) return;
+    _shownRoute = route.result;
     await _setSource(UserSource.route, route.features());
     if (mounted) setState(() {});
+  }
+
+  /// Navigation keeps GPS on with the screen locked (notification), like a track recording.
+  Future<void> _navChanged() async {
+    _navHeld = route.navigating;
+    final loc = ref.read(locationProvider.notifier);
+    if (!_navHeld) return loc.release('route');
+    setState(() => follow = true);
+    if (await loc.hold('route')) {
+      final p = ref.read(locationProvider).position;
+      if (p != null) route.onFix([p.longitude, p.latitude]);
+      if (!await batteryUnrestricted() && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            persist: false,
+            duration: const Duration(seconds: 8),
+            content: Text(tr('Battery optimisation is on: some phones stop GPS when the screen is locked.')),
+            action: SnackBarAction(label: tr('Allow'), onPressed: askBatteryUnrestricted),
+          ),
+        );
+      }
+      return;
+    }
+    route.stopNav();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(ref.read(locationProvider).statusText))));
+    }
   }
 
   Future<void> _highlight(Map<String, Object?>? geometry) => _setSource(
@@ -710,6 +759,11 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
   void _goTo(MapTarget t, {bool animate = true}) {
     final b = t.bounds;
     follow = false;
+    // A long flight loads tiles for every place it passes over: the map goes blank and seems stuck
+    // (an entered coordinate far away). Jump when the target is more than ~2 screens off.
+    final cam = camera.value;
+    final screen = metersPerPixel(cam.lat, cam.zoom) * MediaQuery.sizeOf(context).width;
+    if (distance([cam.lon, cam.lat], [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]) > 2 * screen) animate = false;
     if ((b[2] - b[0]).abs() < 1e-7 && (b[3] - b[1]).abs() < 1e-7) {
       final u = CameraUpdate.newLatLngZoom(LatLng(b[1], b[0]), math.max(t.zoom ?? 16, camera.value.zoom));
       animate ? controller?.animateCamera(u) : controller?.moveCamera(u);
@@ -780,9 +834,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       controller?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(pos.latitude, pos.longitude), math.max(16, camera.value.zoom)));
     } else {
       _zoomOnFix = true;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(tr('Waiting for a GPS fix… go outside or near a window.'))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Waiting for a GPS fix… go outside or near a window.'))));
     }
   }
 
@@ -817,8 +869,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       final fid = props['wmp_fid'];
       if (uid is String && fid is num && !picks.any((x) => x.layerUid == uid && x.fid == fid.toInt())) {
         picks.add((layerUid: uid, fid: fid.toInt()));
-      } else if (props['ovl_id'] != null &&
-          !overlayHits.any((o) => o['ovl_id'] == props['ovl_id'] && o['ovl_fid'] == props['ovl_fid'])) {
+      } else if (props['ovl_id'] != null && !overlayHits.any((o) => o['ovl_id'] == props['ovl_id'] && o['ovl_fid'] == props['ovl_fid'])) {
         overlayHits.add(props);
       }
     }
@@ -854,8 +905,17 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     } else if (picks.isNotEmpty && widget.project != null && manifest != null) {
       await _highlight(_wmpGeometry(picks.first));
       if (!mounted) return;
-      await showFeatureSheet(context, projectDir: widget.project!.dir, manifest: manifest!, picks: picks, header: readings,
-          markers: [for (final a in ref.read(annotationsProvider)) if (a.geometryType == 'Point') a]);
+      await showFeatureSheet(
+        context,
+        projectDir: widget.project!.dir,
+        manifest: manifest!,
+        picks: picks,
+        header: readings,
+        markers: [
+          for (final a in ref.read(annotationsProvider))
+            if (a.geometryType == 'Point') a,
+        ],
+      );
       await _highlight(null);
     } else {
       // nothing drawn was hit: what the switched-on data layers say under the finger
@@ -973,10 +1033,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
           ?header,
           for (final h in hits) ...[
             Text('${h['name'] ?? 'Feature'}', style: Theme.of(c).textTheme.titleLarge),
-            Text(
-              widget.overlays.where((o) => o.id == h['ovl_id']).firstOrNull?.name ?? '',
-              style: Theme.of(c).textTheme.bodySmall,
-            ),
+            Text(widget.overlays.where((o) => o.id == h['ovl_id']).firstOrNull?.name ?? '', style: Theme.of(c).textTheme.bodySmall),
             const Divider(),
             for (final e in h.entries)
               if (!{'ovl_id', 'ovl_fid', 'name'}.contains(e.key) && e.value != null && '${e.value}'.isNotEmpty)
@@ -1160,7 +1217,11 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     ref.listen(visibleTracksProvider, (_, _) => _pushTracks());
     ref.listen(tracksProvider, (_, _) => _pushTracks());
     ref.listen(recorderProvider, (_, _) => _pushLive());
-    ref.listen(locationProvider, (_, _) => _pushGps());
+    ref.listen(locationProvider, (prev, next) {
+      _pushGps();
+      final p = next.position;
+      if (p != null && p != prev?.position) route.onFix([p.longitude, p.latitude]);
+    });
     ref.listen(compassProvider, (_, _) {
       if (_headingUp) _turnWithPhone();
       if (!_smooth.hasPosition) return;
@@ -1186,6 +1247,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     final intel = ref.watch(intelProvider);
     final clean = ref.watch(cleanMapProvider);
     return Scaffold(
+      resizeToAvoidBottomInset: false, // see App: a keyboard must not resize the map
       body: Stack(
         children: [
           MapLibreMap(
@@ -1236,12 +1298,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
-                                      title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context).textTheme.titleSmall,
-                                    ),
+                                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
                                     Text(
                                       tr('Search places, coordinates, features'),
                                       maxLines: 1,
@@ -1270,8 +1327,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                             StatusPill(
                               icon: rec.status == RecStatus.recording ? Icons.fiber_manual_record : Icons.pause,
                               color: const Color(0xFFD81B60),
-                              label:
-                                  '${rec.status == RecStatus.recording ? 'REC' : 'Paused'} · ${formatDistance(rec.stats.meters)}',
+                              label: '${rec.status == RecStatus.recording ? 'REC' : 'Paused'} · ${formatDistance(rec.stats.meters)}',
                               onTap: () => showTrackingSheet(context),
                             ),
                           if (intel.active.contains('firms')) _firePill(intel),
@@ -1281,8 +1337,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                           for (final w in waterLayers)
                             if (intel.active.contains(w.id)) _waterPill(w, intel.resultOf(w.id), scheme),
                           for (final g in govLayers)
-                            if (intel.active.contains(g.def.id))
-                              _govPill(g, intel.resultOf(g.def.id), scheme),
+                            if (intel.active.contains(g.def.id)) _govPill(g, intel.resultOf(g.def.id), scheme),
                           ValueListenableBuilder<bool?>(
                             valueListenable: online,
                             builder: (_, v, _) => v == false
@@ -1298,8 +1353,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                             StatusPill(icon: Icons.download_done, label: tr('Offline basemap'), color: Colors.green.shade700),
                           ValueListenableBuilder<bool>(
                             valueListenable: loading,
-                            builder: (_, v, _) =>
-                                v ? StatusPill(icon: Icons.downloading, label: tr('Loading map…')) : const SizedBox.shrink(),
+                            builder: (_, v, _) => v ? StatusPill(icon: Icons.downloading, label: tr('Loading map…')) : const SizedBox.shrink(),
                           ),
                           if (gps.status != GpsStatus.off && gps.status != GpsStatus.active)
                             StatusPill(
@@ -1351,9 +1405,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                         tooltip: follow ? tr('Following your location (tap to stop)') : tr('My location'),
                         active: follow,
                         onPressed: _myLocation,
-                        icon: Icon(
-                          follow ? Icons.my_location : (gps.hasFix ? Icons.location_searching : Icons.location_disabled_outlined),
-                        ),
+                        icon: Icon(follow ? Icons.my_location : (gps.hasFix ? Icons.location_searching : Icons.location_disabled_outlined)),
                       ),
                     ],
                   ),
@@ -1417,9 +1469,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                           camera: camera,
                           format: settings.coordFormat,
                           onToggle: () {
-                            ref
-                                .read(settingsProvider.notifier)
-                                .update((s) => s.copyWith(coordFormat: nextCoordFormat(s.coordFormat)));
+                            ref.read(settingsProvider.notifier).update((s) => s.copyWith(coordFormat: nextCoordFormat(s.coordFormat)));
                           },
                         ),
                       ],
@@ -1447,7 +1497,9 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                       onFinish: _finishTool,
                       onClose: _closeTool,
                     ),
-                    _Panel.route => RoutePanel(
+                    _Panel.route => ListenableBuilder(
+                      listenable: route,
+                      builder: (_, _) => RoutePanel(
                       route: route,
                       center: () => _center,
                       gpsFix: () {
@@ -1455,12 +1507,12 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                         return pos == null ? null : [pos.longitude, pos.latitude];
                       },
                       onStartGps: () => ref.read(locationProvider.notifier).start(),
-                      onFit: (bbox) =>
-                          _fitBounds(LatLngBounds(southwest: LatLng(bbox[1], bbox[0]), northeast: LatLng(bbox[3], bbox[2]))),
+                        onFit: (bbox) => _fitBounds(LatLngBounds(southwest: LatLng(bbox[1], bbox[0]), northeast: LatLng(bbox[3], bbox[2]))),
                       onClose: () => setState(() {
                         route.clear();
                         panel = _Panel.toolbar;
                       }),
+                    ),
                     ),
                   },
                 ],
@@ -1478,9 +1530,13 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
             SheetHeader(title: tr('Map')),
-            Panel(children: [
+              Panel(
+                children: [
               for (final (id, icon, label) in [
                 ('print', Icons.print_outlined, 'Print map (PDF)'),
                 ('export', Icons.ios_share, 'Export my data'),
@@ -1488,8 +1544,10 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                 ('clean', Icons.fullscreen, 'Hide buttons (clean map)'),
               ])
                 ListTile(leading: Icon(icon), title: Text(tr(label)), onTap: () => Navigator.pop(c, id)),
-            ]),
-          ]),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1498,10 +1556,12 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       case 'print':
         _printMap();
       case 'export':
-        exportUserData(context,
+        exportUserData(
+          context,
             annotations: ref.read(annotationsProvider),
             tracks: ref.read(tracksProvider).value ?? const <Track>[],
-            baseName: 'WanoMaps data');
+          baseName: 'WanoMaps data',
+        );
       case 'fit':
         _fit();
       case 'clean':
@@ -1654,13 +1714,9 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
           children: [
             Text(tr('Map data & credits'), style: Theme.of(c).textTheme.titleLarge),
             const SizedBox(height: 8),
-            if (b != null)
-              ListTile(title: Text('Basemap: ${b.name}'), subtitle: Text(b.attribution.isEmpty ? '—' : b.attribution)),
+            if (b != null) ListTile(title: Text('Basemap: ${b.name}'), subtitle: Text(b.attribution.isEmpty ? '—' : b.attribution)),
             if (route.result != null)
-              ListTile(
-                title: Text(tr('Route')),
-                subtitle: Text(tr('Valhalla (FOSSGIS server) · data © OpenStreetMap contributors')),
-              ),
+              ListTile(title: Text(tr('Route')), subtitle: Text(tr('Valhalla (FOSSGIS server) · data © OpenStreetMap contributors'))),
             ListTile(title: Text(tr('Map engine')), subtitle: Text(tr('MapLibre Native (BSD)'))),
             ListTile(title: Text(tr('Place search')), subtitle: Text(tr('Nominatim · © OpenStreetMap contributors, ODbL'))),
           ],
@@ -2000,17 +2056,31 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       if (!s.active.contains(id)) continue;
       final r = s.resultOf(id), g = r.grid, pic = r.image;
       if (r.tiles != null) {
-        rasters.add(PrintRaster.tiles(id, r.tiles!,
-            maxZoom: maxZoom, opacity: s.opacityOf(id), tileSize: rasterTileSize(id), belowMaps: rasterBelowMaps(s.options, id)));
+        rasters.add(
+          PrintRaster.tiles(
+            id,
+            r.tiles!,
+            maxZoom: maxZoom,
+            opacity: s.opacityOf(id),
+            tileSize: rasterTileSize(id),
+            belowMaps: rasterBelowMaps(s.options, id),
+          ),
+        );
       } else if (pic != null && g != null) {
         final f = File(p.join(tmp.path, 'print-$id.png'))..writeAsBytesSync(pic);
         rasters.add(
-          PrintRaster.image(id, fileUrl(f.path), [
+          PrintRaster.image(
+            id,
+            fileUrl(f.path),
+            [
             [g.west, g.north],
             [g.east, g.north],
             [g.east, g.south],
             [g.west, g.south],
-          ], opacity: s.opacityOf(id), belowMaps: rasterBelowMaps(s.options, id)),
+            ],
+            opacity: s.opacityOf(id),
+            belowMaps: rasterBelowMaps(s.options, id),
+          ),
         );
       }
     }
@@ -2023,10 +2093,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       fresh.style,
       data: {
         UserSource.annotations: featureCollection(ref.read(annotationsProvider).map((a) => a.toFeature())),
-        UserSource.tracks: featureCollection([
-          for (final t in tracks.where((t) => visibleTracks.contains(t.id)))
-            ?t.toFeature(),
-        ]),
+        UserSource.tracks: featureCollection([for (final t in tracks.where((t) => visibleTracks.contains(t.id))) ?t.toFeature()]),
         kFireSource: featureCollection(fire),
       },
       rasters: rasters,
@@ -2080,8 +2147,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       imported: widget.overlays.any((o) => o.onMap && !ref.read(hiddenOverlaysProvider).contains(o.id)),
       marks: ref.read(annotationsVisibleProvider) && ref.read(annotationsProvider).isNotEmpty,
     );
-    final opts = await showPrintOptions(context,
-        defaultTitle: mapTitle(themes), utmGrid: ref.read(settingsProvider).coordFormat == 'utm');
+    final opts = await showPrintOptions(context, defaultTitle: mapTitle(themes), utmGrid: ref.read(settingsProvider).coordFormat == 'utm');
     if (opts == null || !mounted) return;
     _printing = true;
     final messenger = ScaffoldMessenger.of(context);
@@ -2196,8 +2262,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
             tracks: tracks.where((t) => visibleTracks.contains(t.id)).length,
             imported: [
               for (final o in widget.overlays)
-                if (o.onMap && !ref.read(hiddenOverlaysProvider).contains(o.id))
-                  (o.name, o.kind == OverlayKind.vector ? o.color : ''),
+                if (o.onMap && !ref.read(hiddenOverlaysProvider).contains(o.id)) (o.name, o.kind == OverlayKind.vector ? o.color : ''),
             ],
             intel: ref.read(intelProvider),
             attribution: _attributionText(basemap, drawnOnly: true),
@@ -2215,20 +2280,22 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     _printing = false;
     if (!mounted) return;
     if (pdf == null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(trf('The map could not be printed: {reason}', {'reason': '${error ?? tr('no picture')}'}))),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(trf('The map could not be printed: {reason}', {'reason': '${error ?? tr('no picture')}'}))));
       return;
     }
     final name = printFileName(opts.title, DateTime.now());
     try {
       final saved = await FilePicker.saveFile(fileName: name, bytes: pdf, mimeType: 'application/pdf', dialogTitle: name);
       if (saved != null) {
-        messenger.showSnackBar(SnackBar(
+        messenger.showSnackBar(
+          SnackBar(
           duration: Duration(seconds: leftOut ? 8 : 4),
-          content: Text(trf('Saved {name}', {'name': name}) +
-              (leftOut ? tr(' · no internet: online basemaps and layers were left out, your data and offline maps are printed') : '')),
-        ));
+            content: Text(
+              trf('Saved {name}', {'name': name}) +
+                  (leftOut ? tr(' · no internet: online basemaps and layers were left out, your data and offline maps are printed') : ''),
+            ),
+          ),
+        );
       }
     } on Object catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(trf('The map could not be printed: {reason}', {'reason': '$e'}))));
@@ -2269,28 +2336,15 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       case 'star':
         path.addPolygon([
           for (var i = 0; i < 10; i++)
-            Offset(
-              c + (i.isEven ? r : r * 0.45) * math.sin(i * math.pi / 5),
-              c - (i.isEven ? r : r * 0.45) * math.cos(i * math.pi / 5),
-            ),
+            Offset(c + (i.isEven ? r : r * 0.45) * math.sin(i * math.pi / 5), c - (i.isEven ? r : r * 0.45) * math.cos(i * math.pi / 5)),
         ], true);
       case 'cross':
         path
           ..addRect(Rect.fromCenter(center: Offset(c, c), width: 2 * r, height: r / 2))
           ..addRect(Rect.fromCenter(center: Offset(c, c), width: r / 2, height: 2 * r));
       case 'x':
-        path.addPolygon([
-          Offset(c - r, c - r * 0.7),
-          Offset(c - r * 0.7, c - r),
-          Offset(c + r, c + r * 0.7),
-          Offset(c + r * 0.7, c + r),
-        ], true);
-        path.addPolygon([
-          Offset(c + r, c - r * 0.7),
-          Offset(c + r * 0.7, c - r),
-          Offset(c - r, c + r * 0.7),
-          Offset(c - r * 0.7, c + r),
-        ], true);
+        path.addPolygon([Offset(c - r, c - r * 0.7), Offset(c - r * 0.7, c - r), Offset(c + r, c + r * 0.7), Offset(c + r * 0.7, c + r)], true);
+        path.addPolygon([Offset(c + r, c - r * 0.7), Offset(c + r * 0.7, c - r), Offset(c - r, c + r * 0.7), Offset(c - r * 0.7, c + r)], true);
       default:
         path.addRect(Rect.fromCenter(center: Offset(c, c), width: 2 * r, height: 2 * r));
     }
@@ -2313,21 +2367,20 @@ class _CoordChip extends StatelessWidget {
       valueListenable: camera,
       builder: (context, c, _) {
         final dms = format == 'dms';
-        final text = format == 'utm'
-            ? lonLatToUtm(c.lon, c.lat).format()
-            : '${formatCoord(c.lat, true, dms)}  ${formatCoord(c.lon, false, dms)}';
+        final text = format == 'utm' ? lonLatToUtm(c.lon, c.lat).format() : '${formatCoord(c.lat, true, dms)}  ${formatCoord(c.lon, false, dms)}';
         return Material(
           color: s.surface.withValues(alpha: 0.96),
           elevation: 1,
           shadowColor: Colors.black.withValues(alpha: 0.25),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Tok.rSmall + 2), side: BorderSide(color: s.outlineVariant)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Tok.rSmall + 2),
+            side: BorderSide(color: s.outlineVariant),
+          ),
           child: InkWell(
             borderRadius: BorderRadius.circular(Tok.rSmall + 2),
             onTap: onToggle,
             onLongPress: () {
-              Clipboard.setData(
-                ClipboardData(text: format == 'dd' ? '${c.lat.toStringAsFixed(6)}, ${c.lon.toStringAsFixed(6)}' : text),
-              );
+              Clipboard.setData(ClipboardData(text: format == 'dd' ? '${c.lat.toStringAsFixed(6)}, ${c.lon.toStringAsFixed(6)}' : text));
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Centre coordinate copied'))));
             },
             child: Padding(
@@ -2338,11 +2391,7 @@ class _CoordChip extends StatelessWidget {
                 children: [
                   Text(
                     text,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: [ui.FontFeature.tabularFigures()],
-                    ),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, fontFeatures: [ui.FontFeature.tabularFigures()]),
                   ),
                   Text(
                     '${format.toUpperCase()} · WGS84 · z${c.zoom.toStringAsFixed(1)}',
@@ -2413,7 +2462,10 @@ class _Toolbar extends StatelessWidget {
             children: [
               Icon(icon, size: 22, color: color ?? s.onSurface),
               const SizedBox(height: 3),
-              Text(tr(label), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: s.onSurfaceVariant)),
+              Text(
+                tr(label),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: s.onSurfaceVariant),
+              ),
             ],
           ),
         ),
@@ -2437,12 +2489,7 @@ class _Toolbar extends StatelessWidget {
             if (enabled('draw')) item(Icons.draw_outlined, 'Draw', onDraw),
             // an active recording always keeps its button, even if the tool was switched off meanwhile
             if (enabled('track') || recording)
-              item(
-                recording ? Icons.fiber_manual_record : Icons.route_outlined,
-                'Track',
-                onTrack,
-                color: recording ? const Color(0xFFD81B60) : null,
-              ),
+              item(recording ? Icons.fiber_manual_record : Icons.route_outlined, 'Track', onTrack, color: recording ? const Color(0xFFD81B60) : null),
             if (enabled('route')) item(Icons.directions_outlined, 'Route', onRoute),
           ],
         ),
@@ -2452,13 +2499,7 @@ class _Toolbar extends StatelessWidget {
 }
 
 class _ToolPanel extends StatelessWidget {
-  const _ToolPanel({
-    required this.tool,
-    required this.onAdd,
-    required this.onMove,
-    required this.onFinish,
-    required this.onClose,
-  });
+  const _ToolPanel({required this.tool, required this.onAdd, required this.onMove, required this.onFinish, required this.onClose});
   final ToolController tool;
   final VoidCallback onAdd, onMove, onFinish, onClose;
 
@@ -2485,35 +2526,18 @@ class _ToolPanel extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      tool.editing != null ? 'Edit shape · ${tool.editing!.displayName}' : tool.mode.title,
-                      style: t.titleSmall,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: tr('Close'),
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.close),
-                    onPressed: onClose,
-                  ),
+                  Expanded(child: Text(tool.editing != null ? 'Edit shape · ${tool.editing!.displayName}' : tool.mode.title, style: t.titleSmall)),
+                  IconButton(tooltip: tr('Close'), visualDensity: VisualDensity.compact, icon: const Icon(Icons.close), onPressed: onClose),
                 ],
               ),
-              Text(
-                sel ? 'Point ${tool.selected! + 1} selected — move the map, then "Move here"' : tool.summary,
-                style: t.bodyMedium,
-              ),
+              Text(sel ? 'Point ${tool.selected! + 1} selected — move the map, then "Move here"' : tool.summary, style: t.bodyMedium),
               const SizedBox(height: 6),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
                     if (sel) ...[
-                      FilledButton.icon(
-                        onPressed: onMove,
-                        icon: const Icon(Icons.open_with, size: 18),
-                        label: Text(tr('Move here')),
-                      ),
+                      FilledButton.icon(onPressed: onMove, icon: const Icon(Icons.open_with, size: 18), label: Text(tr('Move here'))),
                       const SizedBox(width: 6),
                       OutlinedButton.icon(
                         onPressed: tool.deleteSelected,
@@ -2523,11 +2547,7 @@ class _ToolPanel extends StatelessWidget {
                       const SizedBox(width: 6),
                       TextButton(onPressed: () => tool.select(null), child: Text(tr('Deselect'))),
                     ] else ...[
-                      FilledButton.tonalIcon(
-                        onPressed: onAdd,
-                        icon: const Icon(Icons.add_circle_outline, size: 18),
-                        label: Text(tr('Add point')),
-                      ),
+                      FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add_circle_outline, size: 18), label: Text(tr('Add point'))),
                       const SizedBox(width: 6),
                       IconButton(tooltip: tr('Undo'), onPressed: tool.canUndo ? tool.undo : null, icon: const Icon(Icons.undo)),
                       IconButton(

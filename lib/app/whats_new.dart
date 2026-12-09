@@ -36,6 +36,12 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.25.0', 'Navigation with time and distance left, even with the screen locked', [
+    (NoteKind.added, 'Route navigation: press Start after Go. Distance and time left count down as you move, with the arrival time. Off the route? Reroute from where you are.'),
+    (NoteKind.fixed, 'Route and track keep running with the screen locked; the map catches up at once when you open it again instead of replaying every GPS fix.'),
+    (NoteKind.fixed, 'Entering a coordinate far away no longer leaves the map blank for a moment: the map jumps there, and the keyboard no longer resizes the map.'),
+    (NoteKind.added, 'Battery optimisation hint: some phones stop GPS when the screen is locked. You can allow WanoMaps to run without it.'),
+  ]),
   Release('0.24.2', 'Print maps without internet', [
     (NoteKind.fixed, 'Print map (PDF) works without internet: online basemaps and layers are left out, your data, PDF maps and offline basemaps are printed. Before, it waited and then failed.'),
   ]),

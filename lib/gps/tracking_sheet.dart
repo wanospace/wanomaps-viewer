@@ -10,6 +10,7 @@ import '../userdata/export_ui.dart';
 import '../userdata/providers.dart';
 import '../userdata/track.dart';
 import 'elevation_sheet.dart';
+import 'battery.dart';
 import 'location.dart';
 import 'recorder.dart';
 import '../app/i18n.dart';
@@ -60,13 +61,15 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
     if (!mounted) return;
     if (err != null) {
       final g = ref.read(locationProvider);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
         persist: false,
         content: Text(err),
         action: g.status == GpsStatus.deniedForever || g.status == GpsStatus.serviceDisabled
             ? SnackBarAction(label: tr('Settings'), onPressed: ref.read(locationProvider.notifier).openSettings)
             : null,
-      ));
+        ),
+      );
     }
   }
 
@@ -106,7 +109,11 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
       context: context,
       builder: (d) => AlertDialog(
         title: Text(tr('Rename track')),
-        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(border: OutlineInputBorder())),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: Text(tr('Cancel'))),
           FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: Text(tr('Save'))),
@@ -153,15 +160,22 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
     final stats = rec.stats;
     final elapsed = rec.track?.start == null ? Duration.zero : DateTime.now().difference(rec.track!.start!);
     Widget stat(String k, String v) => Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
             Text(v, style: t.titleMedium),
             Text(k, style: t.bodySmall),
-          ]),
+        ],
+      ),
         );
     return Material(
       color: Colors.transparent,
-      child: ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(12, 0, 12, 24), children: [
-        Row(children: [
+      child: ListView(
+        controller: widget.scroll,
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+        children: [
+          Row(
+            children: [
           Expanded(child: Text(tr('Tracking'), style: t.titleLarge)),
           if (tracks.isNotEmpty)
             IconButton(
@@ -169,7 +183,8 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
               icon: const Icon(Icons.ios_share),
               onPressed: () => exportUserData(context, tracks: tracks, baseName: 'WanoMaps tracks'),
             ),
-        ]),
+            ],
+          ),
         Card(
           child: ListTile(
             leading: Icon(
@@ -177,11 +192,13 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
               color: gps.hasFix ? Colors.green.shade700 : (gps.status == GpsStatus.off ? null : scheme.error),
             ),
             title: Text(gps.hasFix ? 'GPS active · accuracy ±${gps.position!.accuracy.round()} m' : gps.statusText),
-            subtitle: Text(gps.position == null
+              subtitle: Text(
+                gps.position == null
                 ? 'Uses the phone\'s GPS (no simulated positions).'
                 : '${formatCoord(gps.position!.latitude, true, false)}, ${formatCoord(gps.position!.longitude, false, false)}'
                     '${gps.position!.altitude != 0 ? ' · alt ${gps.position!.altitude.round()} m' : ''}'
-                    '${gps.heading != null ? ' · heading ${gps.heading!.round()}°' : ''}'),
+                          '${gps.heading != null ? ' · heading ${gps.heading!.round()}°' : ''}',
+              ),
             trailing: gps.status == GpsStatus.off
                 ? TextButton(onPressed: () => ref.read(locationProvider.notifier).start(), child: Text(tr('Turn on')))
                 : (gps.status == GpsStatus.denied || gps.status == GpsStatus.deniedForever || gps.status == GpsStatus.serviceDisabled)
@@ -189,23 +206,27 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
                     : null,
           ),
         ),
+          const BatteryHint(),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
                 if (rec.status == RecStatus.recording) const Icon(Icons.fiber_manual_record, color: Color(0xFFD81B60), size: 16),
                 if (rec.status == RecStatus.paused) const Icon(Icons.pause, size: 16),
                 if (rec.status != RecStatus.idle) const SizedBox(width: 6),
                 Expanded(
-                    child: Text(
-                        switch (rec.status) {
+                        child: Text(switch (rec.status) {
                           RecStatus.idle => 'Record a track',
                           RecStatus.recording => 'Recording · ${rec.track?.name ?? ''}',
                           RecStatus.paused => 'Paused · ${rec.track?.name ?? ''}',
-                        },
-                        style: t.titleMedium)),
-              ]),
+                        }, style: t.titleMedium),
+                      ),
+                    ],
+                  ),
               if (rec.status == RecStatus.idle)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -213,38 +234,56 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
                       'Keeps recording with the screen locked (a notification shows while recording). '
                       'Fixes worse than ±${TrackRecorder.maxAccuracy.round()} m are skipped. '
                       'Battery: GPS uses noticeably more power — stop the track when done.',
-                      style: t.bodySmall),
+                        style: t.bodySmall,
+                      ),
                 ),
               if (rec.status != RecStatus.idle) ...[
                 const SizedBox(height: 12),
-                Row(children: [
+                    Row(
+                      children: [
                   stat('Distance', formatDistance(stats.meters)),
                   stat('Elapsed', formatDuration(elapsed)),
                   stat('Moving', formatDuration(stats.moving)),
-                ]),
+                      ],
+                    ),
                 const SizedBox(height: 10),
-                Row(children: [
+                    Row(
+                      children: [
                   stat('Avg speed', formatSpeed(stats.avgSpeed)),
                   stat('Max speed', formatSpeed(stats.maxSpeed)),
                   stat('Points', '${rec.points.length}${rec.rejected > 0 ? ' (+${rec.rejected} skipped)' : ''}'),
-                ]),
+                      ],
+                    ),
                 if (Climb(rec.points.map((p) => p.alt), threshold: 5) case final c when c.hasData) ...[
                   const SizedBox(height: 10),
-                  Row(children: [
+                      Row(
+                        children: [
                     stat(tr('Elevation (GPS)'), rec.points.last.alt == null ? '—' : '${rec.points.last.alt!.round()} m'),
                     stat(tr('Climb (GPS)'), '↑ ${c.ascent.round()} m'),
                     stat(tr('Descent (GPS)'), '↓ ${c.descent.round()} m'),
-                  ]),
+                        ],
+                      ),
                 ],
               ],
               const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
                 if (rec.status == RecStatus.idle)
                   FilledButton.icon(onPressed: _start, icon: const Icon(Icons.fiber_manual_record), label: Text(tr('Start recording'))),
                 if (rec.status == RecStatus.recording)
-                  FilledButton.tonalIcon(onPressed: ref.read(recorderProvider.notifier).pause, icon: const Icon(Icons.pause), label: Text(tr('Pause'))),
+                        FilledButton.tonalIcon(
+                          onPressed: ref.read(recorderProvider.notifier).pause,
+                          icon: const Icon(Icons.pause),
+                          label: Text(tr('Pause')),
+                        ),
                 if (rec.status == RecStatus.paused)
-                  FilledButton.tonalIcon(onPressed: ref.read(recorderProvider.notifier).resume, icon: const Icon(Icons.play_arrow), label: Text(tr('Resume'))),
+                        FilledButton.tonalIcon(
+                          onPressed: ref.read(recorderProvider.notifier).resume,
+                          icon: const Icon(Icons.play_arrow),
+                          label: Text(tr('Resume')),
+                        ),
                 if (rec.status != RecStatus.idle) ...[
                   FilledButton.icon(onPressed: _stop, icon: const Icon(Icons.stop), label: Text(tr('Stop & save'))),
                   OutlinedButton.icon(
@@ -253,8 +292,10 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
                     label: Text(tr('Back to map')),
                   ),
                 ],
-              ]),
-            ]),
+                    ],
+                  ),
+                ],
+              ),
           ),
         ),
         Padding(
@@ -262,7 +303,11 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
           child: Text(tr('Saved tracks'), style: t.titleSmall?.copyWith(color: scheme.primary)),
         ),
         if (tracks.isEmpty)
-          ListTile(leading: Icon(Icons.route_outlined), title: Text(tr('No tracks yet')), subtitle: Text(tr('Recorded tracks are stored on this phone.'))),
+            ListTile(
+              leading: Icon(Icons.route_outlined),
+              title: Text(tr('No tracks yet')),
+              subtitle: Text(tr('Recorded tracks are stored on this phone.')),
+            ),
         for (final trk in tracks)
           Card(
             child: ListTile(
@@ -271,8 +316,10 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
                 onChanged: (v) => ref.read(visibleTracksProvider.notifier).set(trk.id, v ?? false),
               ),
               title: Text(trk.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${formatDistance(trk.meters)} · ${formatDuration(trk.moving)} moving · '
-                  'avg ${formatSpeed(trk.avgSpeed)} · ${trk.pointCount} pts\n${_date(trk.start)}'),
+                subtitle: Text(
+                  '${formatDistance(trk.meters)} · ${formatDuration(trk.moving)} moving · '
+                  'avg ${formatSpeed(trk.avgSpeed)} · ${trk.pointCount} pts\n${_date(trk.start)}',
+                ),
               isThreeLine: true,
               onTap: () => _showOnMap(trk),
               trailing: PopupMenuButton<String>(
@@ -301,7 +348,8 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
             ),
           ),
         const SizedBox(height: 8),
-        Consumer(builder: (context, ref, _) {
+          Consumer(
+            builder: (context, ref, _) {
           final anns = ref.watch(annotationsProvider);
           final all = ref.watch(tracksProvider).value ?? const <Track>[];
           return ListTile(
@@ -310,8 +358,10 @@ class _TrackingPanelState extends ConsumerState<TrackingPanel> {
             subtitle: Text(tr('Markers, drawings and tracks · pick by type, date or item')),
             onTap: () => exportUserData(context, annotations: anns, tracks: all, baseName: 'WanoMaps data'),
           );
-        }),
-      ]),
+            },
+          ),
+        ],
+      ),
     );
   }
 }

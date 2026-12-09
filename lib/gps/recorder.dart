@@ -42,7 +42,7 @@ class TrackRecorder extends Notifier<RecorderState> {
 
   Future<String?> start(String name) async {
     if (state.status != RecStatus.idle) return null;
-    final ok = await ref.read(locationProvider.notifier).start(background: true);
+    final ok = await ref.read(locationProvider.notifier).hold('track');
     if (!ok) return ref.read(locationProvider).statusText;
     final store = await ref.read(trackStoreProvider.future);
     final t = store.create(name: name, projectUid: ref.read(openProjectProvider)?.uid);
@@ -75,8 +75,8 @@ class TrackRecorder extends Notifier<RecorderState> {
     final pts = t.points();
     _pts.clear();
     state = const RecorderState();
-    // back to a normal location stream (no notification)
-    await ref.read(locationProvider.notifier).start();
+    // back to a normal location stream (no notification), unless a route still needs it
+    await ref.read(locationProvider.notifier).release('track');
     if (pts.length < 2) {
       store.delete(t);
       return null;
@@ -92,8 +92,15 @@ class TrackRecorder extends Notifier<RecorderState> {
       state = RecorderState(status: state.status, track: state.track, points: state.points, rejected: state.rejected + 1);
       return;
     }
-    final pt = TrackPoint(p.timestamp.toLocal(), p.latitude, p.longitude,
-        alt: p.altitude == 0 ? null : p.altitude, accuracy: p.accuracy, speed: p.speed >= 0 ? p.speed : null, segment: _segment);
+    final pt = TrackPoint(
+      p.timestamp.toLocal(),
+      p.latitude,
+      p.longitude,
+      alt: p.altitude == 0 ? null : p.altitude,
+      accuracy: p.accuracy,
+      speed: p.speed >= 0 ? p.speed : null,
+      segment: _segment,
+    );
     final last = state.points.isEmpty ? null : state.points.last;
     if (last != null && last.segment == _segment) {
       final d = distance(last.lonLat, pt.lonLat);

@@ -56,6 +56,8 @@ class _Shell extends ConsumerWidget {
     });
     final clean = ref.watch(cleanMapProvider) && tab == kTabMap;
     return Scaffold(
+      // the map keeps its size when a keyboard opens (a resize redraws it blank for a moment)
+      resizeToAvoidBottomInset: tab != kTabMap,
       body: IndexedStack(index: tab, children: const [HomeScreen(), MapScreen(), WeatherScreen(), ProjectsScreen(), SettingsScreen()]),
       bottomNavigationBar: clean
           ? null
@@ -67,11 +69,7 @@ class _Shell extends ConsumerWidget {
                 NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: tr('Maps')),
                 NavigationDestination(icon: Icon(Icons.wb_cloudy_outlined), selectedIcon: Icon(Icons.wb_cloudy), label: tr('Weather')),
                 NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: tr('Workspace')),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: tr('Settings'),
-                ),
+                NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: tr('Settings')),
               ],
             ),
     );
