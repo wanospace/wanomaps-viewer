@@ -36,6 +36,12 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.26.0', 'Voice guidance and automatic rerouting', [
+    (NoteKind.added, 'Settings: Help (quick guide, introduction, online help) and Legal (license agreement, third-party attributions).'),
+    (NoteKind.added, 'Voice guidance: distance left (500 m … 100 m), the next turn left or right, and the arrival are spoken with the voice of the phone, also with the screen locked. Mute it in the route panel.'),
+    (NoteKind.added, 'Off the route? A new route from where you are is found automatically, like Google Maps.'),
+    (NoteKind.added, 'The panel shows the next turn and how far it is.'),
+  ]),
   Release('0.25.0', 'Navigation with time and distance left, even with the screen locked', [
     (NoteKind.added, 'Route navigation: press Start after Go. Distance and time left count down as you move, with the arrival time. Off the route? Reroute from where you are.'),
     (NoteKind.fixed, 'Route and track keep running with the screen locked; the map catches up at once when you open it again instead of replaying every GPS fix.'),

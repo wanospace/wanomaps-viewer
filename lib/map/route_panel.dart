@@ -26,9 +26,23 @@ class RouteController extends ChangeNotifier {
   int _seg = 0;
   List<double> _cum = const [];
 
+  // spoken guidance and automatic rerouting
+  bool voice = true;
+  void Function(String text)? speaker; // set by the map (phone text-to-speech)
+  final _said = <String>{}; // what was already spoken on this route
+  double? _lastRemaining;
+  String? nextTurn; // the next turn ahead and how far it is, for the panel
+  double? nextTurnIn;
+  int _offFixes = 0;
+  DateTime _lastReroute = DateTime(0);
+  static const rerouteAfterFixes = 3, rerouteEvery = Duration(seconds: 20);
+
   static const arriveMeters = 25.0, offRouteMeters = 50.0;
   bool get arrived => navigating && remaining != null && remaining! <= arriveMeters;
-  bool get isOffRoute => navigating && !arrived && (offRoute ?? 0) > offRouteMeters;
+  bool get isOffRoute => navigating && !arrived && (offRoute ?? 0) > offRouteMeters + _offBase;
+  // A route found from off the road starts on the nearest road: that gap is not "off the route"
+  // (it would reroute again and again). Forgotten once the fix comes close to the line.
+  double _offBase = 0;
 
   /// Time left at the route's own pace (Valhalla's estimate scaled to the distance left).
   Duration? get timeLeft {
@@ -37,8 +51,16 @@ class RouteController extends ChangeNotifier {
     return Duration(seconds: (r.seconds * m / r.meters).round());
   }
 
+  void toggleVoice() {
+    voice = !voice;
+    notifyListeners();
+  }
+
   void startNav() {
     if (result == null) return;
+    _said.clear();
+    _lastRemaining = null;
+    _offFixes = 0;
     navigating = true;
     navStart = DateTime.now();
     _seg = 0;
@@ -63,7 +85,57 @@ class RouteController extends ChangeNotifier {
     _seg = p.seg;
     remaining = math.max(0, _cum.last - p.along);
     offRoute = p.off;
+    if (p.off < offRouteMeters) _offBase = 0;
+    _guide(r, p.along);
+    _lastRemaining = remaining;
+    _autoReroute(lonLat);
     notifyListeners();
+  }
+
+  void _say(String key, String text) {
+    if (_said.add(key) && voice) speaker?.call(text);
+  }
+
+  /// Speaks the distance left (500, 400 … 100 m), the next turn ahead and the arrival, once each.
+  void _guide(RouteResult r, double along) {
+    if (arrived) return _say('arrive', tr('You have arrived'));
+    if (isOffRoute) return;
+    final before = _lastRemaining, left = remaining!;
+    if (before != null) {
+      for (final t in [500, 400, 300, 200, 100]) {
+        if (before > t && left <= t) _say('left$t', trf('{n} metres left', {'n': t}));
+      }
+    }
+    nextTurn = nextTurnIn = null;
+    final walking = r.mode == TravelMode.walking;
+    final prepare = walking ? 60.0 : 250.0, now = walking ? 15.0 : 40.0;
+    for (var i = 0; i < r.steps.length; i++) {
+      final turn = turnPhrase(r.steps[i].type);
+      final at = r.steps[i].shapeIndex;
+      if (turn == null || at >= _cum.length) continue;
+      final d = _cum[at] - along;
+      if (d < -10) continue; // already passed
+      nextTurn = turn;
+      nextTurnIn = math.max(0, d);
+      if (d <= now) {
+        _say('now$i', trf('{turn} now', {'turn': turn}));
+      } else if (d <= prepare && !_said.contains('now$i')) {
+        _say('pre$i', trf('In {n} metres, {turn}', {'n': (d / 10).round() * 10, 'turn': turn}));
+      }
+      break; // only the next turn
+    }
+  }
+
+  /// Like Google Maps: a few fixes in a row away from the line → a new route from here.
+  void _autoReroute(List<double> lonLat) {
+    _offFixes = isOffRoute ? _offFixes + 1 : 0;
+    final to = destination;
+    if (_offFixes < rerouteAfterFixes || busy || to == null) return;
+    if (DateTime.now().difference(_lastReroute) < rerouteEvery) return;
+    _lastReroute = DateTime.now();
+    _offFixes = 0;
+    if (voice) speaker?.call(tr('Off the route. Finding a new route.'));
+    compute(lonLat, to);
   }
 
   void setMode(TravelMode m) {
@@ -88,22 +160,30 @@ class RouteController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Shows [r] (and navigates along it when navigation is on).
+  void useRoute(RouteResult r) {
+    result = r;
+    _cum = cumulativeLengths(r.coordinates);
+    _seg = 0;
+    _said.clear();
+    _lastRemaining = null;
+    if (navigating) {
+      remaining = r.meters;
+      offRoute = null;
+    }
+  }
+
   Future<void> compute(List<double> from, List<double> to) async {
     destination = to;
     busy = true;
     error = null;
     notifyListeners();
     try {
-      result = await fetchRoute(from, to, mode);
-      _cum = cumulativeLengths(result!.coordinates);
-      _seg = 0;
-      if (navigating) {
-        remaining = result!.meters;
-        offRoute = null;
-      }
-    } on OnlineException catch (e) {
-      result = null;
-      error = e.message;
+      useRoute(await fetchRoute(from, to, mode));
+      _offBase = result!.coordinates.isEmpty ? 0 : distance(from, result!.coordinates.first);
+    } catch (e) {
+      if (!navigating) result = null; // while navigating keep the old route on screen
+      error = e is OnlineException ? e.message : tr('No route: check the internet connection.');
     } finally {
       busy = false;
       notifyListeners();
@@ -122,6 +202,19 @@ class RouteController extends ChangeNotifier {
     ]);
   }
 }
+
+/// What to say for a Valhalla manoeuvre type; null for "go straight", start and arrival.
+String? turnPhrase(int type) => switch (type) {
+  10 => tr('turn right'),
+  11 => tr('turn sharp right'),
+  15 => tr('turn left'),
+  14 => tr('turn sharp left'),
+  9 || 18 || 20 || 23 => tr('keep right'),
+  16 || 19 || 21 || 24 => tr('keep left'),
+  12 || 13 => tr('make a U-turn'),
+  26 => tr('enter the roundabout'),
+  _ => null,
+};
 
 /// Metres from the start of [line] to each vertex.
 List<double> cumulativeLengths(List<List<double>> line) {
@@ -212,6 +305,12 @@ class RoutePanel extends StatelessWidget {
             Icon(route.arrived ? Icons.flag : Icons.navigation, size: 18, color: s.primary),
             const SizedBox(width: 6),
             Expanded(child: Text(route.arrived ? tr('You have arrived') : tr('Navigating'), style: t.titleSmall)),
+            IconButton(
+              tooltip: route.voice ? tr('Mute voice') : tr('Voice on'),
+              visualDensity: VisualDensity.compact,
+              icon: Icon(route.voice ? Icons.volume_up : Icons.volume_off),
+              onPressed: route.toggleVoice,
+            ),
             IconButton(tooltip: tr('Close'), visualDensity: VisualDensity.compact, icon: const Icon(Icons.close), onPressed: onClose),
           ],
         ),
@@ -226,6 +325,12 @@ class RoutePanel extends StatelessWidget {
                 ].join(' · '),
           style: t.bodyMedium,
         ),
+        if (route.nextTurn != null && !route.isOffRoute && !route.arrived)
+          Text(trf('Next: {turn} in {m}', {'turn': route.nextTurn, 'm': formatDistance(route.nextTurnIn!)}), style: t.titleSmall),
+        if (route.busy)
+          Text(tr('Finding a new route…'), style: t.bodyMedium?.copyWith(color: s.primary))
+        else if (route.error != null)
+          Text(route.error!, style: t.bodyMedium?.copyWith(color: s.error)),
         if (route.isOffRoute)
           Text(trf('Off the route · {m} from the line', {'m': formatDistance(route.offRoute!)}), style: t.bodyMedium?.copyWith(color: s.error)),
         const SizedBox(height: 6),

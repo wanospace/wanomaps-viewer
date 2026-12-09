@@ -23,6 +23,7 @@ import '../app/app.dart';
 import '../app/settings.dart';
 import '../geo/geodesy.dart';
 import '../gps/battery.dart';
+import 'voice.dart';
 import '../geo/utm.dart';
 import '../gps/compass.dart';
 import '../gps/location.dart';
@@ -210,6 +211,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     styleString = jsonEncode(built.style); // encoded once, not on every rebuild
     tool.addListener(_pushTool);
     route.addListener(_pushRoute);
+    route.speaker = speak;
     _startOnlineChecks();
     _life = AppLifecycleListener(
       onHide: () {

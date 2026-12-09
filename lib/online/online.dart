@@ -168,8 +168,9 @@ String? formatPlace(Map address) {
 enum TravelMode { walking, driving }
 
 class RouteStep {
-  const RouteStep(this.instruction, this.meters, this.seconds, this.type);
+  const RouteStep(this.instruction, this.meters, this.seconds, this.type, [this.shapeIndex = 0]);
   final String instruction;
+  final int shapeIndex; // where on the route line the manoeuvre is (vertex index)
   final double meters, seconds;
   final int type; // Valhalla maneuver type (for the icon)
 }
@@ -196,11 +197,13 @@ Future<RouteResult> fetchRoute(List<double> from, List<double> to, TravelMode mo
   final coords = <List<double>>[];
   final steps = <RouteStep>[];
   for (final leg in (trip['legs'] as List? ?? const [])) {
-    coords.addAll(decodePolyline6('${(leg as Map)['shape']}'));
+    final legShape = decodePolyline6('${(leg as Map)['shape']}');
+    coords.addAll(legShape);
+    final decodedLeg = legShape.length;
     for (final m in (leg['maneuvers'] as List? ?? const [])) {
       final mm = m as Map;
       steps.add(RouteStep('${mm['instruction']}', ((mm['length'] as num?) ?? 0) * 1000, ((mm['time'] as num?) ?? 0).toDouble(),
-          (mm['type'] as num?)?.toInt() ?? 0));
+          (mm['type'] as num?)?.toInt() ?? 0, coords.length - decodedLeg + ((mm['begin_shape_index'] as num?)?.toInt() ?? 0)));
     }
   }
   final sum = trip['summary'] as Map? ?? const {};

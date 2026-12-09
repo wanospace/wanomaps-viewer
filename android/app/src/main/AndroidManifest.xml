@@ -62,6 +62,10 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- spoken route guidance: the phone's text-to-speech engine -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
         <!-- "Open in navigation app" for markers and search results -->
         <intent>
             <action android:name="android.intent.action.VIEW"/>

@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app_info.dart';
 import 'brand.dart';
+import 'help_legal.dart';
 import 'whats_new.dart';
 
 import '../account/account.dart';
@@ -130,6 +131,40 @@ class SettingsScreen extends ConsumerWidget {
               _ => accountsAvailable ? 'Account optional, no tracking' : 'No account, no tracking',
             }),
             onTap: () => open(const _PrivacyPage()),
+          ),
+        ]),
+        _Group(title: tr('Help'), children: [
+          _MenuTile(
+            icon: Icons.menu_book_outlined,
+            title: tr('Quick guide'),
+            summary: tr('Open a map, mark, measure, track, route and print'),
+            onTap: () => open(const QuickGuidePage()),
+          ),
+          _MenuTile(
+            icon: Icons.waving_hand_outlined,
+            title: tr('Introduction to WanoMaps'),
+            summary: tr('What the app is for and what it can do'),
+            onTap: () => open(const IntroductionPage()),
+          ),
+          _MenuTile(
+            icon: Icons.open_in_new,
+            title: tr('Online help'),
+            summary: tr('Help pages on the web · needs internet'),
+            onTap: () => openOnlineHelp(context),
+          ),
+        ]),
+        _Group(title: tr('Legal'), children: [
+          _MenuTile(
+            icon: Icons.gavel_outlined,
+            title: tr('View license agreement'),
+            summary: tr('Terms for using WanoMaps'),
+            onTap: () => open(const LicenseAgreementPage()),
+          ),
+          _MenuTile(
+            icon: Icons.copyright_outlined,
+            title: tr('Third-party attributions'),
+            summary: tr('Map data, services and open-source software'),
+            onTap: () => open(const AttributionsPage()),
           ),
         ]),
         _Group(children: [
