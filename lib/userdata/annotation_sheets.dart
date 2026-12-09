@@ -23,8 +23,19 @@ String _stamp(DateTime t) {
 
 /// Edit name, category/symbol/colour (markers) or colour/width/opacity (drawings), description and
 /// notes. Works on a copy; returns it, or null when cancelled.
-Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original, {required String title}) {
-  final a = Annotation.fromJson(original.toJson());
+Future<Annotation?> showAnnotationForm(BuildContext context, Annotation original, {required String title}) async {
+  final photos = ProviderScope.containerOf(context, listen: false).read(annotationsProvider.notifier);
+  final draft = Annotation.fromJson(original.toJson());
+  final result = await _annotationSheet(context, draft, title: title);
+  // photo files: added then cancelled, or removed then saved, are not kept
+  final keep = (result ?? original).photos.toSet();
+  for (final f in {...original.photos, ...draft.photos}) {
+    if (!keep.contains(f)) photos.deletePhotoFile(f);
+  }
+  return result;
+}
+
+Future<Annotation?> _annotationSheet(BuildContext context, Annotation a, {required String title}) {
   final name = TextEditingController(text: a.name);
   final desc = TextEditingController(text: a.description);
   final notes = TextEditingController(text: a.notes);

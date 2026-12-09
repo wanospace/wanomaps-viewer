@@ -36,6 +36,11 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.26.2', 'Fixes from a full check', [
+    (NoteKind.fixed, 'A photo deleted while editing a marker no longer leaves a broken photo after Save; photos can now be opened in a new marker before it is saved.'),
+    (NoteKind.fixed, 'Weather alerts could switch themselves off when turned on while GPS was running; the alert file is now written safely and read at most once a minute.'),
+    (NoteKind.fixed, 'A weak signal could leave place search or routing waiting forever; a broken connection now gives a clear message, also in Indonesian.'),
+  ]),
   Release('0.26.1', 'Quick guide as a tutorial', [
     (NoteKind.improved, 'Quick guide is now a step-by-step tutorial with a moving illustration for each step.'),
   ]),

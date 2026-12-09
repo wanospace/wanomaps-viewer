@@ -95,7 +95,11 @@ class AlertState {
     }
   }
 
-  Future<void> save() async => (await _file()).writeAsString(jsonEncode({
+  /// Written to a temporary file and renamed: the background check never reads half a file.
+  Future<void> save() async {
+    final f = await _file();
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsString(jsonEncode({
         'on': on,
         'lang': lang,
         'lon': lon,
@@ -103,11 +107,19 @@ class AlertState {
         'fixAt': fixAt?.toIso8601String(),
         'sent': sent,
       }));
+    await tmp.rename(f.path);
+  }
 }
+
+DateTime _lastRemember = DateTime(0);
 
 /// Remembers the phone's position for the background check (called when the app gets a fix; writes at
 /// most every few minutes or after moving about 2 km).
 Future<void> rememberFix(double lon, double lat) async {
+  // called for every GPS fix (each second while tracking): no file read in between
+  final now = DateTime.now();
+  if (now.difference(_lastRemember) < const Duration(minutes: 1)) return;
+  _lastRemember = now;
   final s = await AlertState.load();
   final moved = s.lon == null || (s.lon! - lon).abs() > 0.02 || (s.lat! - lat).abs() > 0.02;
   if (!moved && s.fixAt != null && DateTime.now().difference(s.fixAt!) < const Duration(minutes: 10)) return;

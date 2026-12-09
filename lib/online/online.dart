@@ -37,7 +37,8 @@ Future<Object?> _json(Future<HttpClientRequest> open, {Object? body}) async {
       req.write(jsonEncode(body));
     }
     final res = await req.close().timeout(const Duration(seconds: 25));
-    final text = await res.transform(utf8.decoder).join();
+    // a weak signal can stall in the middle of the answer: never wait forever
+    final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 25));
     if (res.statusCode == 429) throw OnlineException('The service is busy (rate limit). Try again in a minute.');
     final data = text.isEmpty ? null : jsonDecode(text);
     if (res.statusCode >= 400) {
@@ -49,6 +50,8 @@ Future<Object?> _json(Future<HttpClientRequest> open, {Object? body}) async {
     throw OnlineException('No internet connection.');
   } on HandshakeException {
     throw OnlineException('Secure connection failed.');
+  } on HttpException {
+    throw OnlineException('The connection broke off. Try again.');
   } on TimeoutException {
     throw OnlineException('The service did not answer in time.');
   } on FormatException {

@@ -161,7 +161,7 @@ class MarkerPhotoStrip extends ConsumerWidget {
             padding: const EdgeInsets.only(right: 8),
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _PhotoViewer(id: a.id, index: i))),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _PhotoViewer(id: a.id, index: i, draft: onChanged == null ? null : a, onChanged: onChanged))),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: dir == null
@@ -216,9 +216,13 @@ class MarkerPhotoStrip extends ConsumerWidget {
 }
 
 class _PhotoViewer extends ConsumerStatefulWidget {
-  const _PhotoViewer({required this.id, required this.index});
+  const _PhotoViewer({required this.id, required this.index, this.draft, this.onChanged});
   final String id;
   final int index;
+  // opened from the edit form: show and change the form's copy (also a new, unsaved marker);
+  // files are deleted by the form on Save, so Cancel keeps them
+  final Annotation? draft;
+  final VoidCallback? onChanged;
 
   @override
   ConsumerState<_PhotoViewer> createState() => _PhotoViewerState();
@@ -236,7 +240,7 @@ class _PhotoViewerState extends ConsumerState<_PhotoViewer> {
 
   @override
   Widget build(BuildContext context) {
-    final a = ref.watch(annotationsProvider).where((x) => x.id == widget.id).firstOrNull;
+    final a = widget.draft ?? ref.watch(annotationsProvider).where((x) => x.id == widget.id).firstOrNull;
     final dir = ref.read(annotationsProvider.notifier).photoDir;
     if (a == null || a.photos.isEmpty || dir == null) {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('No photo'))));
@@ -274,8 +278,13 @@ class _PhotoViewerState extends ConsumerState<_PhotoViewer> {
               final name = a.photos[index];
               final ctl = ref.read(annotationsProvider.notifier);
               final rest = [...a.photos]..removeAt(index);
-              ctl.upsert(a..photos = rest);
-              ctl.deletePhotoFile(name);
+              if (widget.draft != null) {
+                setState(() => a.photos = rest);
+                widget.onChanged?.call();
+              } else {
+                ctl.upsert(a..photos = rest);
+                ctl.deletePhotoFile(name);
+              }
               if (a.photos.isEmpty && context.mounted) Navigator.pop(context);
             },
           ),

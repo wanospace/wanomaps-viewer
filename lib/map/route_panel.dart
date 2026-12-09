@@ -330,7 +330,7 @@ class RoutePanel extends StatelessWidget {
         if (route.busy)
           Text(tr('Finding a new route…'), style: t.bodyMedium?.copyWith(color: s.primary))
         else if (route.error != null)
-          Text(route.error!, style: t.bodyMedium?.copyWith(color: s.error)),
+          Text(tr(route.error!), style: t.bodyMedium?.copyWith(color: s.error)),
         if (route.isOffRoute)
           Text(trf('Off the route · {m} from the line', {'m': formatDistance(route.offRoute!)}), style: t.bodyMedium?.copyWith(color: s.error)),
         const SizedBox(height: 6),
@@ -409,7 +409,7 @@ class RoutePanel extends StatelessWidget {
                   ],
                 )
               else if (route.error != null)
-                Text(route.error!, style: t.bodyMedium?.copyWith(color: s.error))
+                Text(tr(route.error!), style: t.bodyMedium?.copyWith(color: s.error))
               else
                 Text(
                   'Start: ${route.start == null ? 'my location (GPS)' : 'set point'}. '
