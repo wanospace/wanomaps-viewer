@@ -21,18 +21,36 @@ void main() {
     expect(bontang.matches('bontang paser'), isFalse);
   });
 
-  test('every bundled Discover map exists, is georeferenced, and its map frame matches the catalogue', () {
+  test('catalogue: every map has a thumbnail, a download size, and an outline that knows where you are', () {
+    final cat = jsonDecode(File('assets/discover/catalog.json').readAsStringSync()) as Map;
+    final maps = [for (final j in cat['maps'] as List) DiscoverMap((j as Map).cast<String, dynamic>())];
+    for (final m in maps) {
+      expect(File(m.thumb!).existsSync(), isTrue, reason: m.id);
+      expect(m.size, greaterThan(100000), reason: m.id);
+      expect(m.url, endsWith('/discover/${m.fileName}'));
+    }
+    DiscoverMap byId(String id) => maps.firstWhere((m) => m.id == id);
+    // Sangatta is in Kutai Timur, inside Berau's map frame but not inside Berau
+    expect(byId('kab-kutai-timur').contains(117.53, 0.50), isTrue);
+    expect(byId('kab-berau').contains(117.53, 0.50), isFalse);
+    expect(nearestFirst(maps.where((m) => m.kind == 'Administrasi').toList(), 117.53, 0.50).first.id, 'kab-kutai-timur');
+  });
+
+  // The PDFs are hosted, not bundled: check them where the export script writes them, when present.
+  final out = Directory('../discover-maps/out');
+  test('exported Discover PDFs are georeferenced on the map frame and match the catalogue', () {
     final cat = jsonDecode(File('assets/discover/catalog.json').readAsStringSync()) as Map;
     for (final j in cat['maps'] as List) {
       final m = DiscoverMap((j as Map).cast<String, dynamic>());
-      final vp = readGeoPdf(File(m.file).readAsBytesSync()).primary;
+      final f = File('${out.path}/${m.fileName}');
+      expect(f.lengthSync(), m.size, reason: m.id);
+      final vp = readGeoPdf(f.readAsBytesSync()).primary;
       expect(vp, isNotNull, reason: m.id);
       final lons = [for (final c in vp!.corners) c[0]], lats = [for (final c in vp.corners) c[1]];
       final got = [lons.reduce((a, b) => a < b ? a : b), lats.reduce((a, b) => a < b ? a : b), lons.reduce((a, b) => a > b ? a : b), lats.reduce((a, b) => a > b ? a : b)];
       for (var k = 0; k < 4; k++) {
         expect(got[k], closeTo(m.bbox[k], 0.02), reason: '${m.id} bbox[$k]');
       }
-      expect(File(m.thumb!).existsSync(), isTrue);
     }
-  });
+  }, skip: out.existsSync() ? false : 'export folder not present');
 }

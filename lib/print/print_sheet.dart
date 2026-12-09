@@ -59,7 +59,7 @@ class _PrintOptionsSheetState extends State<_PrintOptionsSheet> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           SheetHeader(
             title: tr('Print map (PDF)'),
-            subtitle: tr('The area you see now, with grid, scale, north arrow, legend and date of issue. '
+            subtitle: tr('Centred on what you see, at the scale shown under the scale bar (tap it to change), with grid, scale, north arrow, legend and date of issue. '
                 'Coordinates are embedded (GeoPDF), so GIS and map apps can place it.'),
           ),
           TextField(

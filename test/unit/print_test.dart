@@ -101,6 +101,15 @@ void main() {
       expect(p.width / p.height, closeTo(l.map.w / l.map.h, 0.01));
     });
 
+    test('printing at a typed scale: the sheet frame shows exactly 1 : n of ground', () {
+      final l = printLayout(Paper.a3, landscape: true);
+      const lat = 0.13, w = 1200;
+      final z = zoomForScale(scale: 50000, frameWmm: l.map.w, widthPx: w, lat: lat);
+      final e = PrintExtent.around(lon: 117.47, lat: lat, widthM: w * metresPerPixel(z), heightM: 100);
+      expect(scaleDenominator(e, l.map.w), closeTo(50000, 1));
+      expect(screenScale(25.4 / 160), closeTo(1000, 1e-9), reason: 'one logical pixel of 1 m on the ground is 1:1000');
+    });
+
     test('non-Latin-1 text is made safe for the PDF fonts', () {
       expect(pdfSafe('09:30–10:00 · 26 °C'), '09:30-10:00 · 26 °C');
       expect(pdfSafe('a\u4e2db'), 'a?b');

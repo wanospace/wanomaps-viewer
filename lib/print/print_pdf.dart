@@ -66,10 +66,12 @@ class PrintSheet {
 }
 
 const _mm = PdfPageFormat.mm;
-const _ink = PdfColor.fromInt(0xFF1F2933);
-const _muted = PdfColor.fromInt(0xFF52606D);
-const _rule = PdfColor.fromInt(0xFF9AA5B1);
-const _brand = PdfColor.fromInt(0xFF0F766E);
+// same palette as the Discover maps: cream paper, warm ink, gold rules and frame
+const _ink = PdfColor.fromInt(0xFF2E2A24);
+const _muted = PdfColor.fromInt(0xFF5A5246);
+const _rule = PdfColor.fromInt(0xFFC6A45A);
+const _brand = PdfColor.fromInt(0xFF8A6D2F);
+const _paper = PdfColor.fromInt(0xFFF4EFE3);
 const _wmInk = PdfColor.fromInt(0xFF1A1A1A);
 
 /// Built-in PDF fonts cover Latin-1 only: map the few other characters the app uses.
@@ -143,11 +145,13 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
 
   // ---- panel pieces
   final titleBlock = pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-    pw.Text(pdfSafe(s.brand), style: st(8, bold: true, color: _brand, spacing: 1.6)),
-    gap(0.8),
-    txt(s.title, l.landscape ? 15 : 16, bold: true),
-    gap(0.8),
-    txt(s.subtitle, 7.5, color: _muted),
+    pw.Text(pdfSafe(s.brand.toUpperCase()), style: st(7, color: _brand, spacing: 1.8)),
+    gap(1.2),
+    pw.Text(pdfSafe(s.title), style: st(l.landscape ? 19 : 21).copyWith(font: pw.Font.timesBold(), lineSpacing: 0)),
+    gap(1),
+    pw.Text(pdfSafe(s.subtitle), style: st(9, color: _muted).copyWith(font: pw.Font.timesItalic())),
+    gap(2.2),
+    pw.Container(width: 26 * k * _mm, height: 0.9 * k, color: _rule),
   ]);
 
   final north = pw.SizedBox(
@@ -263,7 +267,7 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
   final pw.Widget panel = l.landscape
       ? pw.Container(
           padding: pw.EdgeInsets.all(pad * _mm),
-          decoration: pw.BoxDecoration(border: pw.Border.all(color: _ink, width: 0.8 * k)),
+          decoration: pw.BoxDecoration(border: pw.Border.all(color: _rule, width: 0.5 * k)),
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
             titleBlock,
             rule(),
@@ -278,7 +282,7 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
         )
       : pw.Container(
           padding: pw.EdgeInsets.all(pad * _mm),
-          decoration: pw.BoxDecoration(border: pw.Border.all(color: _ink, width: 0.8 * k)),
+          decoration: pw.BoxDecoration(border: pw.Border.all(color: _rule, width: 0.5 * k)),
           child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
             pw.SizedBox(
               width: 76 * k * _mm,
@@ -304,7 +308,8 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
       ctx.page.params['/VP'] = PdfArray([geoViewport(l.map, l.height, e)]);
       final m = l.map;
       return pw.Stack(children: [
-        at(l.border, pw.Container(decoration: pw.BoxDecoration(border: pw.Border.all(color: _ink, width: 0.4 * k)))),
+        at(MmRect(0, 0, l.width, l.height), pw.Container(color: _paper)),
+        at(l.border, pw.Container(decoration: pw.BoxDecoration(border: pw.Border.all(color: _ink, width: 0.7 * k)))),
         // the map, its grid and frame
         at(m, pw.Image(image, fit: pw.BoxFit.fill)),
         at(m, pw.CustomPaint(painter: (g, size) {
@@ -342,8 +347,8 @@ Future<Uint8List> buildPrintPdf(PrintSheet s) async {
           lines();
           g.strokePath();
           g.restoreContext();
-          g.setStrokeColor(_ink);
-          g.setLineWidth(0.8 * k);
+          g.setStrokeColor(_rule);
+          g.setLineWidth(0.9 * k);
           g.drawRect(0, 0, size.x, size.y);
           g.strokePath();
         })),

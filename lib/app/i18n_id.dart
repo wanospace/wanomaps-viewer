@@ -504,7 +504,7 @@ const kIndonesian = <String, String>{
   'Portrait': 'Tegak',
   'Create PDF': 'Buat PDF',
   'Print map (PDF)': 'Cetak peta (PDF)',
-  'The area you see now, with grid, scale, north arrow, legend and date of issue. Coordinates are embedded (GeoPDF), so GIS and map apps can place it.': 'Area yang terlihat sekarang, lengkap dengan grid, skala, arah utara, legenda dan tanggal terbit. Koordinat ikut disimpan (GeoPDF), jadi aplikasi GIS dan peta bisa menempatkannya.',
+  'Centred on what you see, at the scale shown under the scale bar (tap it to change), with grid, scale, north arrow, legend and date of issue. Coordinates are embedded (GeoPDF), so GIS and map apps can place it.': 'Berpusat pada yang Anda lihat, pada skala di bawah skala batang (ketuk untuk mengubah), lengkap dengan grid, skala, arah utara, legenda dan tanggal terbit. Koordinat ikut disimpan (GeoPDF), jadi aplikasi GIS dan peta bisa menempatkannya.',
   'The map turns north-up for printing. It needs a connection for online basemaps and layers.': 'Peta diputar menghadap utara untuk dicetak. Peta dasar dan layer online butuh koneksi internet.',
   'Drawing the map…': 'Menggambar peta…',
   'Making the PDF…': 'Membuat PDF…',

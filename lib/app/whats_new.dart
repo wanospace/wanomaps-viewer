@@ -36,6 +36,14 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.22.0', 'Discover maps on demand, map scale you can type', [
+    (NoteKind.improved, 'Discover maps download when you open them (about 1 MB each), so the app stays small however many maps are added. Downloaded maps can be removed.'),
+    (NoteKind.improved, 'Discover maps: the whole area is visible, standard map scales (1:100.000, 1:250.000, 1:1.000.000 …), heights in metres above sea level, house and town symbols, topographic line styles and the names of seas and straits.'),
+    (NoteKind.added, 'The map shows its scale as 1:n under the scale bar. Tap it to type a scale; pinching changes it too. Printing uses this scale.'),
+    (NoteKind.improved, 'Printed maps use the Discover look: cream paper, gold frame and a serif title.'),
+    (NoteKind.improved, 'Start screen cards match their titles: Discover shows its maps, Camera a viewfinder with the real time and position, Basemap the four map types side by side, and the map for where you are uses its regency outline.'),
+    (NoteKind.fixed, 'When a government data server does not answer, the message now says the problem is on their side.'),
+  ]),
   Release('0.21.0', 'Atlas-style Discover maps and live start screen', [
     (NoteKind.added, 'Discover: village maps for every regency and city of East Kalimantan (21 maps in total).'),
     (NoteKind.improved, 'Discover maps have a new atlas-style layout: shaded relief, coloured elevation, a title panel with an inset map, and a scale bar and north arrow.'),

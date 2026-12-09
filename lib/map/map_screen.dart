@@ -1378,7 +1378,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
             Positioned(
               left: 12,
               bottom: 12 + MediaQuery.paddingOf(context).bottom,
-              child: ScaleBar(camera: camera),
+              child: ScaleBar(camera: camera, onScaleTap: _askScale),
             ),
           if (!clean)
             Positioned(
@@ -1411,7 +1411,7 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        ScaleBar(camera: camera),
+                        ScaleBar(camera: camera, onScaleTap: _askScale),
                         const Spacer(),
                         _CoordChip(
                           camera: camera,
@@ -2033,6 +2033,35 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     );
   }
 
+  /// Type a map scale (1 : n): the map zooms so the screen shows it; printing uses the same scale.
+  Future<void> _askScale() async {
+    final c = controller;
+    if (c == null) return;
+    final now = screenScale(metersPerPixel(camera.value.lat, camera.value.zoom));
+    final field = TextEditingController(text: scaleText(now).substring(2).replaceAll('.', ''));
+    final n = await showDialog<double>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr('Map scale')),
+        content: TextField(
+          controller: field,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(prefixText: '1 : ', helperText: tr('For example 25000, 50000 or 100000')),
+          onSubmitted: (v) => Navigator.pop(d, double.tryParse(v.replaceAll(RegExp(r'[^0-9]'), ''))),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(d, double.tryParse(field.text.replaceAll(RegExp(r'[^0-9]'), ''))), child: Text(tr('Apply'))),
+        ],
+      ),
+    );
+    field.dispose();
+    if (n == null || n < 100 || !mounted) return;
+    final zoom = (camera.value.zoom + math.log(now / n) / math.ln2).clamp(1.0, 22.0);
+    await c.animateCamera(CameraUpdate.zoomTo(zoom));
+  }
+
   Future<void> _printMap() async {
     final c = controller;
     if (c == null || !_ready || _printing) return;
@@ -2075,12 +2104,19 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     }
     final cam = c.cameraPosition ?? CameraPosition(target: LatLng(camera.value.lat, camera.value.lon), zoom: camera.value.zoom);
     final layout = printLayout(opts.paper, landscape: opts.landscape);
-    final plan = snapshotPlan(
+    final sized = snapshotPlan(
       frame: layout.map,
       viewWidth: MediaQuery.sizeOf(context).width,
       zoom: cam.zoom,
       pixelRatio: MediaQuery.devicePixelRatioOf(context),
       longSidePx: opts.paper == Paper.a3 ? 2600 : 2000,
+    );
+    // printed at the scale shown on screen (the 1 : n under the scale bar), so the sheet states a true scale
+    final atScale = screenScale(metersPerPixel(cam.target.latitude, cam.zoom));
+    final plan = (
+      width: sized.width,
+      height: sized.height,
+      zoom: zoomForScale(scale: atScale, frameWmm: layout.map.w, widthPx: sized.width, lat: cam.target.latitude),
     );
     final extent = PrintExtent.around(
       lon: cam.target.longitude,

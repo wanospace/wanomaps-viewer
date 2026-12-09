@@ -172,7 +172,7 @@ class GovConnector implements Connector {
 
 /// Reasons shown when a government map server fails (English keys, translated in the UI).
 const kGovOffline = 'No internet connection: only map tiles seen before are shown.';
-const kGovNoAnswer = 'The server did not answer: the map can be empty where this data exists.';
+const kGovNoAnswer = 'The data provider is not answering. If your internet works, the problem is on their side: try again later. Until then the map can be empty where this data exists.';
 const kGovRefused = 'The server refused the map request: the map can be empty where this data exists.';
 
 /// One HTTP GET of a probe image: (status code, content type). Replaceable in tests.

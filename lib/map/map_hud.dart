@@ -6,6 +6,7 @@ import '../app/i18n.dart';
 import '../app/theme.dart';
 import '../app/ui.dart';
 import '../geo/geodesy.dart';
+import '../print/print_geometry.dart' show scaleText, screenScale;
 
 /// Live camera state, updated on every camera move without rebuilding the map widget.
 class CameraState {
@@ -73,8 +74,9 @@ class _NeedlePainter extends CustomPainter {
 
 /// Scale bar with a "nice" length (1-2-5 steps), max ~100 logical px.
 class ScaleBar extends StatelessWidget {
-  const ScaleBar({super.key, required this.camera});
+  const ScaleBar({super.key, required this.camera, this.onScaleTap});
   final ValueNotifier<CameraState> camera;
+  final VoidCallback? onScaleTap; // tap the 1:n to type a scale
 
   static (double meters, double px) niceLength(double mpp, {double maxPx = 100}) {
     final maxM = mpp * maxPx;
@@ -91,7 +93,21 @@ class ScaleBar extends StatelessWidget {
           if (!mpp.isFinite || mpp <= 0) return const SizedBox.shrink();
           final (m, px) = niceLength(mpp);
           const ink = Color(0xFF111827); // drawn on the map, not on a panel: same dark ink in light and dark theme
+          final ratio = Semantics(
+            button: onScaleTap != null,
+            label: tr('Map scale'),
+            child: GestureDetector(
+              onTap: onScaleTap,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4), // easier to hit
+                child: _halo(Text(scaleText(screenScale(mpp)),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: ink, decoration: onScaleTap == null ? null : TextDecoration.underline))),
+              ),
+            ),
+          );
           return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            ratio,
+            const SizedBox(height: 2),
             _halo(Text(m >= 1000 ? '${(m / 1000).toStringAsFixed(m >= 10000 ? 0 : (m % 1000 == 0 ? 0 : 1))} km' : '${m.round()} m',
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: ink))),
             Container(

@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:path/path.dart' as p;
@@ -15,6 +14,7 @@ import '../app/ui.dart';
 import '../gps/location.dart';
 import '../pdf/pdf_reader_screen.dart';
 import '../map/style_builder.dart' show kLabelFont;
+import '../print/print_geometry.dart' show scaleText;
 import '../projects/projects_screen.dart' show openPath;
 import 'discover.dart';
 
@@ -137,32 +137,77 @@ class DiscoverThumb extends StatelessWidget {
   }
 }
 
-/// Details of one map, with "Add to map" (opened like any PDF map) and "Read".
+/// Details of one map. Not on the phone yet: "Download". Downloaded: "Read", "Add to map" and "Remove".
 Future<void> showDiscoverMap(BuildContext context, WidgetRef ref, DiscoverMap m) => showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            ClipRRect(borderRadius: BorderRadius.circular(12), child: AspectRatio(aspectRatio: 1.414, child: DiscoverThumb(map: m))),
-            const SizedBox(height: Space.m),
-            Text(m.title, style: Theme.of(c).textTheme.titleLarge),
+      builder: (c) => _MapSheet(m: m, host: context),
+    );
+
+class _MapSheet extends ConsumerStatefulWidget {
+  const _MapSheet({required this.m, required this.host});
+  final DiscoverMap m;
+  final BuildContext host; // the screen under the sheet: openPath needs it alive after the sheet closes
+  @override
+  ConsumerState<_MapSheet> createState() => _MapSheetState();
+}
+
+class _MapSheetState extends ConsumerState<_MapSheet> {
+  File? _file; // downloaded copy, null when not on the phone
+  double? _progress; // 0..1 while downloading
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    discoverFile(widget.m).then((f) => mounted ? setState(() => _file = f.existsSync() ? f : null) : null);
+  }
+
+  Future<void> _download() async {
+    setState(() => (_progress = 0, _error = null));
+    try {
+      final f = await downloadDiscoverMap(widget.m, (v) => mounted ? setState(() => _progress = v) : null);
+      if (mounted) setState(() => (_file = f, _progress = null));
+    } on HttpException {
+      if (mounted) setState(() => (_progress = null, _error = tr('This map is not on the server yet. Try again later.')));
+    } catch (_) {
+      if (mounted) setState(() => (_progress = null, _error = tr('Download failed. Check your internet and try again.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.m, c = WanoColors.of(context), f = _file;
+    final mb = '${(m.size / 1048576).toStringAsFixed(1)} MB';
+    final scale = m.scale == null ? '' : ' · ${scaleText(m.scale!.toDouble())}';
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ClipRRect(borderRadius: BorderRadius.circular(12), child: AspectRatio(aspectRatio: 1.414, child: DiscoverThumb(map: m))),
+          const SizedBox(height: Space.m),
+          Text(m.title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: Space.xs),
+          MetaRow(tr('Area'), m.region),
+          MetaRow(tr('Type'), '${m.kind} · ${m.paper}$scale · ${tr('georeferenced PDF')}'),
+          MetaRow(tr('Size'), mb),
+          MetaRow(tr('Source'), m.source),
+          const SizedBox(height: Space.m),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: Space.s), child: Text(_error!, style: TextStyle(color: c.danger))),
+          if (f == null && _progress != null) ...[
+            LinearProgressIndicator(value: _progress == 0 ? null : _progress),
             const SizedBox(height: Space.xs),
-            MetaRow(tr('Area'), m.region),
-            MetaRow(tr('Type'), '${m.kind} · ${m.paper} · ${tr('georeferenced PDF')}'),
-            MetaRow(tr('Source'), m.source),
-            const SizedBox(height: Space.m),
+            Text('${tr('Downloading')} ${((_progress ?? 0) * 100).round()}% · $mb', style: TextStyle(color: c.muted)),
+          ] else if (f == null)
+            FilledButton.icon(icon: const Icon(Icons.download_outlined), label: Text('${tr('Download')} · $mb'), onPressed: _download)
+          else ...[
             Row(children: [
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.chrome_reader_mode_outlined),
                   label: Text(tr('Read')),
-                  onPressed: () async {
-                    final path = await _copyOut(m);
-                    if (c.mounted) await PdfReaderScreen.open(c, path, m.title);
-                  },
+                  onPressed: () => PdfReaderScreen.open(context, f.path, m.title),
                 ),
               ),
               const SizedBox(width: Space.m),
@@ -171,28 +216,65 @@ Future<void> showDiscoverMap(BuildContext context, WidgetRef ref, DiscoverMap m)
                   icon: const Icon(Icons.add_location_alt_outlined),
                   label: Text(tr('Add to map')),
                   onPressed: () async {
-                    final path = await _copyOut(m);
-                    if (!c.mounted) return;
-                    Navigator.pop(c);
-                    if (!context.mounted) return;
+                    final host = widget.host;
+                    Navigator.pop(context);
+                    if (!host.mounted) return;
                     // import first: openPath needs this screen alive to close its progress dialog
-                    await openPath(context, ref, path);
-                    if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+                    await openPath(host, ref, f.path);
+                    if (host.mounted) Navigator.of(host).popUntil((r) => r.isFirst);
                   },
                 ),
               ),
             ]),
-          ]),
-        ),
+            TextButton.icon(
+              icon: const Icon(Icons.delete_outline),
+              label: Text(tr('Remove download')),
+              onPressed: () {
+                f.deleteSync();
+                setState(() => _file = null);
+              },
+            ),
+          ],
+        ]),
       ),
     );
+  }
+}
 
-/// The PDF out of the app bundle into a file, named after the map (the import uses the file name).
-Future<String> _copyOut(DiscoverMap m) async {
-  final dir = Directory(p.join((await getTemporaryDirectory()).path, 'discover'))..createSync(recursive: true);
-  final f = File(p.join(dir.path, '${m.title.replaceAll(RegExp(r'[^\w\- ]+'), '_')}.pdf'));
-  if (!f.existsSync()) f.writeAsBytesSync((await rootBundle.load(m.file)).buffer.asUint8List());
-  return f.path;
+/// Where a downloaded map lives: app documents, named after the map (the import uses the file name).
+Future<File> discoverFile(DiscoverMap m) async {
+  final dir = Directory(p.join((await getApplicationDocumentsDirectory()).path, 'discover'))..createSync(recursive: true);
+  return File(p.join(dir.path, '${m.title.replaceAll(RegExp(r'[^\w\- ]+'), '_')}.pdf'));
+}
+
+/// Downloads the PDF to a temporary file and moves it into place only when complete and really a PDF.
+Future<File> downloadDiscoverMap(DiscoverMap m, void Function(double) onProgress) async {
+  final f = await discoverFile(m), part = File('${f.path}.part');
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+  try {
+    final res = await (await client.getUrl(Uri.parse(m.url))).close();
+    if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+    final total = res.contentLength > 0 ? res.contentLength : m.size;
+    final sink = part.openWrite();
+    var got = 0;
+    try {
+      await for (final chunk in res) {
+        sink.add(chunk);
+        got += chunk.length;
+        if (total > 0) onProgress((got / total).clamp(0, 1).toDouble());
+      }
+    } finally {
+      await sink.close();
+    }
+    final head = await part.openRead(0, 4).first;
+    if (String.fromCharCodes(head) != '%PDF' || (total > 0 && got != total)) throw const FormatException('incomplete download');
+    return part.renameSync(f.path);
+  } catch (_) {
+    if (part.existsSync()) part.deleteSync();
+    rethrow;
+  } finally {
+    client.close();
+  }
 }
 
 /// Where maps exist: each map's extent as a frame with a pin and its name; tap one to open it.

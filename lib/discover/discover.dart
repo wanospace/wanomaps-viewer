@@ -4,7 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// One ready-made map in Discover: an A3 georeferenced PDF shipped with the app.
+/// Where Discover PDFs are hosted (public Supabase Storage bucket; reading needs no key).
+const kDiscoverBase = '${String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://zbvnywrvxkrvkwdqfubt.supabase.co')}/storage/v1/object/public/discover';
+
+/// One ready-made map in Discover: an A3 georeferenced PDF. The catalogue and thumbnails ship with the app;
+/// the PDF is downloaded on request so the app stays small however many maps there are.
 class DiscoverMap {
   DiscoverMap(this.json);
   final Map<String, dynamic> json;
@@ -15,18 +19,37 @@ class DiscoverMap {
   String get kind => '${json['kind'] ?? 'Map'}';
   String get paper => '${json['paper'] ?? 'A3'}';
   String get source => '${json['source'] ?? ''}';
-  String get file => 'assets/discover/${json['file']}';
+  String get fileName => '${json['file']}';
+  String get url => '$kDiscoverBase/$fileName';
+  int get size => (json['size'] as num?)?.toInt() ?? 0; // bytes
+  int? get scale => (json['scale'] as num?)?.toInt();
   String? get thumb => json['thumb'] == null ? null : 'assets/discover/${json['thumb']}';
   List<double> get bbox => [for (final v in json['bbox'] as List) (v as num).toDouble()]; // w, s, e, n
   List<double> get center => [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
 
-  bool contains(double lon, double lat) => lon >= bbox[0] && lon <= bbox[2] && lat >= bbox[1] && lat <= bbox[3];
+  /// Inside the mapped area: its outline when the catalogue has one, else the map frame.
+  bool contains(double lon, double lat) {
+    final rings = json['area'] as List?;
+    if (rings == null) return lon >= bbox[0] && lon <= bbox[2] && lat >= bbox[1] && lat <= bbox[3];
+    return rings.any((r) => _inRing(r as List, lon, lat));
+  }
 
   /// Words searched: title, region, kind.
   bool matches(String q) {
     final t = '$title $region $kind'.toLowerCase();
     return q.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).every(t.contains);
   }
+}
+
+/// Even-odd ray casting; ring is [[lon, lat], ...].
+bool _inRing(List ring, double x, double y) {
+  var inside = false;
+  for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    final a = ring[i] as List, b = ring[j] as List;
+    final ax = (a[0] as num).toDouble(), ay = (a[1] as num).toDouble(), bx = (b[0] as num).toDouble(), by = (b[1] as num).toDouble();
+    if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
 }
 
 /// Maps for where the user stands first: those covering the position (smallest area first, so the

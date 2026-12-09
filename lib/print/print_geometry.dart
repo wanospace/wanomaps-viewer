@@ -244,6 +244,20 @@ String utmLabel(double v) => v.round().toString().replaceAllMapped(RegExp(r'\B(?
 
 /// Snapshot size in logical pixels and the camera zoom that makes the printed frame show the
 /// width the user sees on screen. [viewWidth] is the map's logical width on screen.
+/// Paper millimetres per logical pixel: Android draws 160 logical pixels per inch.
+// shortcut: assumes the nominal 160 dpi; real screens differ a little, which only shifts the on-screen 1:x.
+const kMmPerLogicalPx = 25.4 / 160;
+
+/// The scale the map is shown at on screen (1 : n), from ground metres per logical pixel.
+double screenScale(double groundMPerPx) => groundMPerPx * 1000 / kMmPerLogicalPx;
+
+/// The zoom at which a snapshot [widthPx] wide fills a frame [frameWmm] wide at 1 : [scale] around latitude [lat].
+double zoomForScale({required double scale, required double frameWmm, required int widthPx, required double lat}) {
+  final groundM = frameWmm / 1000 * scale; // ground width of the frame
+  final mercM = groundM / math.cos(lat * math.pi / 180);
+  return math.log(2 * math.pi * kEarthRadius * widthPx / (512 * mercM)) / math.ln2;
+}
+
 ({int width, int height, double zoom}) snapshotPlan({
   required MmRect frame,
   required double viewWidth,

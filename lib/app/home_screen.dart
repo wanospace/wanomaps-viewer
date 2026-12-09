@@ -27,6 +27,9 @@ final currentTabProvider = StateProvider<int>((ref) => kTabHome); // the app ope
 /// Bumped to ask the map to open Map intelligence (from the Workspace shortcut).
 final intelRequestProvider = StateProvider<int>((ref) => 0);
 
+/// The Basemap row, so its card can scroll to it.
+final _basemapKey = GlobalKey();
+
 /// Where Discover suggestions are centred when there is no GPS fix yet (Bontang).
 const _fallback = (lon: 117.47, lat: 0.13);
 
@@ -42,6 +45,8 @@ class HomeScreen extends ConsumerWidget {
     final pos = ref.watch(locationProvider).position;
     final maps = nearestFirst(ref.watch(discoverProvider).value ?? const <DiscoverMap>[], pos?.longitude, pos?.latitude);
     final lon = pos?.longitude ?? _fallback.lon, lat = pos?.latitude ?? _fallback.lat;
+    // the regency/city map for here (village maps share its area, so they are not suggested twice)
+    final near = maps.where((m) => m.kind != 'Batas desa').firstOrNull;
 
     Future<void> useBasemap(String id) async {
       if (kMemberBasemaps.contains(id) && !await requireMember(context, ref, 'The topographic map is for members.')) return;
@@ -51,37 +56,34 @@ class HomeScreen extends ConsumerWidget {
 
     final slides = [
       _Slide(
-        image: maps.where((m) => m.id == 'kaltim-provinsi').firstOrNull?.thumb,
-        live: const _LiveTiles(_topo, 116.6, 0.4, 7),
+        art: _DiscoverArt([for (final m in maps.where((m) => m.kind != 'Batas desa').take(3)) if (m.thumb != null) m.thumb!]),
         kicker: tr('Discover'),
         title: tr('Ready-made maps of East Kalimantan'),
         action: tr('Browse maps'),
         onTap: () => DiscoverScreen.open(context),
       ),
-      if (maps.isNotEmpty)
+      if (near != null)
         _Slide(
-          image: maps.first.thumb,
-          live: _LiveTiles(_terrain, maps.first.center[0], maps.first.center[1], 9, shaded: true),
-          kicker: pos != null && maps.first.contains(lon, lat) ? tr('Where you are') : tr('Near you'),
-          title: maps.first.title,
+          image: near.thumb, // the map itself
+          kicker: pos != null && near.contains(lon, lat) ? tr('Where you are') : tr('Near you'),
+          title: near.title,
           action: tr('Open'),
-          onTap: () => showDiscoverMap(context, ref, maps.first),
+          onTap: () => showDiscoverMap(context, ref, near),
         ),
       _Slide(
         icon: Icons.photo_camera_outlined,
-        live: _LiveTiles(_s2, lon, lat, 14),
+        art: _CameraArt(lon: pos?.longitude, lat: pos?.latitude),
         kicker: tr('Camera'),
         title: tr('Photos stamped with time, coordinates and place'),
         action: tr('Take a photo'),
         onTap: () => openTimestampCamera(context, ref),
       ),
       _Slide(
-        icon: Icons.satellite_alt_outlined,
-        live: _LiveTiles(_s2, lon, lat, 10),
+        art: _BasemapArt(lon: lon, lat: lat),
         kicker: tr('Basemap'),
-        title: tr('Satellite, terrain, topographic or street map'),
-        action: tr('Open satellite'),
-        onTap: () => useBasemap('s2'),
+        title: tr('Street, satellite, terrain or topographic map'),
+        action: tr('Choose'),
+        onTap: () => Scrollable.ensureVisible(_basemapKey.currentContext!, duration: const Duration(milliseconds: 400), alignment: 0.1),
       ),
     ];
 
@@ -106,7 +108,7 @@ class HomeScreen extends ConsumerWidget {
             ]),
           ),
           _HeroCarousel(slides: slides),
-          _Section(title: tr('Basemap'), subtitle: tr('Tap one to open the map in that mode')),
+          KeyedSubtree(key: _basemapKey, child: _Section(title: tr('Basemap'), subtitle: tr('Tap one to open the map in that mode'))),
           SizedBox(
             height: 132,
             child: ListView.separated(
@@ -207,9 +209,9 @@ class _LocationChip extends StatelessWidget {
 // ------------------------------------------------------------------ hero carousel
 
 class _Slide {
-  const _Slide({this.image, this.live, this.icon, required this.kicker, required this.title, required this.action, required this.onTap});
+  const _Slide({this.image, this.art, this.icon, required this.kicker, required this.title, required this.action, required this.onTap});
   final String? image; // asset
-  final _LiveTiles? live; // online imagery, drawn over the asset / gradient
+  final Widget? art; // a background made for this card
   final IconData? icon;
   final String kicker, title, action;
   final VoidCallback onTap;
@@ -316,15 +318,8 @@ class _SlideCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(28),
           child: Stack(fit: StackFit.expand, children: [
             // background: the map itself drifting slowly, or a palette gradient with a large icon
-            if (slide.live != null)
-              AnimatedBuilder(
-                animation: drift,
-                builder: (_, child) {
-                  final v = Curves.easeInOut.transform(drift.value);
-                  return Transform.scale(scale: 1.08 + v * 0.10, alignment: Alignment(-0.6 + v * 1.2, -0.2 + v * 0.4), child: child);
-                },
-                child: _LiveMap(slide.live!, fallback: img != null ? Image.asset(img, fit: BoxFit.cover) : null),
-              )
+            if (slide.art != null)
+              slide.art!
             else if (img != null)
               AnimatedBuilder(
                 animation: drift,
@@ -614,6 +609,144 @@ class _LiveMap extends StatelessWidget {
           ]),
         ),
       ),
+    ]);
+  }
+}
+
+const _osm = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+/// Discover card: three of the ready-made maps, fanned out like sheets on a table.
+class _DiscoverArt extends StatelessWidget {
+  const _DiscoverArt(this.thumbs);
+  final List<String> thumbs;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget sheet(String a, double turn, Alignment at) => Align(
+          alignment: at,
+          child: FractionallySizedBox(
+            widthFactor: 0.5,
+            child: Transform.rotate(
+              angle: turn,
+              child: AspectRatio(
+                aspectRatio: 1.414,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: kIvory, width: 3),
+                    boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6))],
+                  ),
+                  child: Image.asset(a, fit: BoxFit.cover),
+                ),
+              ),
+            ),
+          ),
+        );
+    final at = const [Alignment(-0.95, -0.55), Alignment(0.95, -0.55), Alignment(0, -0.85)];
+    final turn = const [-0.12, 0.12, 0.0];
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [kForest, kPalm])),
+      child: Stack(fit: StackFit.expand, children: [
+        CustomPaint(painter: _ContourPainter(0.3)),
+        for (var i = 0; i < thumbs.length && i < 3; i++) sheet(thumbs[i], turn[i], at[i]),
+      ]),
+    );
+  }
+}
+
+/// Camera card: a viewfinder with the stamp the photo will carry (the real time and GPS fix).
+class _CameraArt extends StatelessWidget {
+  const _CameraArt({this.lon, this.lat});
+  final double? lon, lat;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final where = lat == null || lon == null
+        ? tr('Waiting for GPS')
+        : '${lat!.abs().toStringAsFixed(5)}° ${lat! < 0 ? 'S' : 'N'}  ${lon!.abs().toStringAsFixed(5)}° ${lon! < 0 ? 'W' : 'E'}';
+    const mono = TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 12, height: 1.35, shadows: [Shadow(blurRadius: 4)]);
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF22302A), kForest])),
+      child: Stack(fit: StackFit.expand, children: [
+        CustomPaint(painter: _ViewfinderPainter()),
+        Positioned(
+          left: 22,
+          top: 22,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(8)),
+            child: Text('${two(now.day)}/${two(now.month)}/${now.year}  ${two(now.hour)}:${two(now.minute)}\n$where', style: mono),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Corner brackets, rule-of-thirds lines and a focus square.
+class _ViewfinderPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height * 0.62; // the caption covers the lower part
+    final thin = Paint()
+      ..color = kIvory.withValues(alpha: 0.18)
+      ..strokeWidth = 1;
+    for (final f in [1 / 3, 2 / 3]) {
+      canvas.drawLine(Offset(w * f, 12), Offset(w * f, h), thin);
+      canvas.drawLine(Offset(12, h * f), Offset(w - 12, h * f), thin);
+    }
+    final bold = Paint()
+      ..color = kIvory.withValues(alpha: 0.85)
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    const m = 12.0, k = 26.0;
+    for (final (x, y, dx, dy) in [(m, m, 1.0, 1.0), (w - m, m, -1.0, 1.0), (m, h, 1.0, -1.0), (w - m, h, -1.0, -1.0)]) {
+      canvas.drawPath(Path()..moveTo(x, y + dy * k)..lineTo(x, y)..lineTo(x + dx * k, y), bold);
+    }
+    final c = Offset(w / 2, h / 2);
+    canvas.drawRect(Rect.fromCenter(center: c, width: 54, height: 54), bold..color = kHarvest..strokeWidth = 2);
+  }
+
+  @override
+  bool shouldRepaint(_ViewfinderPainter old) => false;
+}
+
+/// Basemap card: the same place as street, satellite, terrain and topographic map, side by side.
+class _BasemapArt extends StatelessWidget {
+  const _BasemapArt({required this.lon, required this.lat});
+  final double lon, lat;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    Widget strip(_LiveTiles tiles, String label) => Expanded(
+          child: Stack(fit: StackFit.expand, children: [
+            _LiveMap(tiles),
+            Positioned(
+              top: 14,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: kForest.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(10)),
+                  child: Text(label, maxLines: 1, style: t.labelSmall?.copyWith(color: kIvory, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ),
+          ]),
+        );
+    const gap = SizedBox(width: 2, child: ColoredBox(color: kIvory));
+    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      strip(_LiveTiles(_osm, lon, lat, 12), tr('Street')),
+      gap,
+      strip(_LiveTiles(_s2, lon, lat, 12), tr('Satellite')),
+      gap,
+      strip(_LiveTiles(_terrain, lon, lat, 10, shaded: true), tr('Terrain')),
+      gap,
+      strip(_LiveTiles(_topo, lon, lat, 11), tr('Topo')),
     ]);
   }
 }
