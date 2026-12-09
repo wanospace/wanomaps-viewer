@@ -113,7 +113,7 @@ class DiscoverCard extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(map.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
-                Text('${map.kind} · ${map.paper}${here ? ' · ${tr('You are here')}' : ''}',
+                Text('${map.kindLabel} · ${map.paper}${here ? ' · ${tr('You are here')}' : ''}',
                     style: t.bodySmall?.copyWith(color: here ? c.accent : c.text2, fontWeight: here ? FontWeight.w600 : null)),
               ]),
             ),
@@ -190,7 +190,7 @@ class _MapSheetState extends ConsumerState<_MapSheet> {
           Text(m.title, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: Space.xs),
           MetaRow(tr('Area'), m.region),
-          MetaRow(tr('Type'), '${m.kind} · ${m.paper}$scale · ${tr('georeferenced PDF')}'),
+          MetaRow(tr('Type'), '${m.kindLabel} · ${m.paper}$scale · ${tr('georeferenced PDF')}'),
           MetaRow(tr('Size'), mb),
           MetaRow(tr('Source'), m.source),
           const SizedBox(height: Space.m),
@@ -244,7 +244,7 @@ class _MapSheetState extends ConsumerState<_MapSheet> {
 /// Where a downloaded map lives: app documents, named after the map (the import uses the file name).
 Future<File> discoverFile(DiscoverMap m) async {
   final dir = Directory(p.join((await getApplicationDocumentsDirectory()).path, 'discover'))..createSync(recursive: true);
-  return File(p.join(dir.path, '${m.title.replaceAll(RegExp(r'[^\w\- ]+'), '_')}.pdf'));
+  return File(p.join(dir.path, '${m.printedTitle.replaceAll(RegExp(r'[^\w\- ]+'), '_')}.pdf'));
 }
 
 /// Downloads the PDF to a temporary file and moves it into place only when complete and really a PDF.

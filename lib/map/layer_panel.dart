@@ -26,6 +26,7 @@ Future<void> showLayerPanel(
   void Function(List<OverlayItem> bottomFirst)? onOverlayOrder,
   List<RefLayerEntry> reference = const [], // OpenStreetMap roads and rivers
   void Function(Set<String> below)? onReferenceOrder, // applied when the panel closes (rebuilds the map)
+  List<DataLayerEntry> data = const [], // Map intelligence overlays switched on (rainfall, land cover…)
 }) async {
   final below = {for (final r in reference) if (r.below) r.id};
   final shown = overlays.reversed.toList(); // top of the list is drawn on top
@@ -127,6 +128,24 @@ Future<void> showLayerPanel(
           final m = manifest;
           return ListView(controller: controller, padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.xl), children: [
             SheetHeader(title: tr('Layers & legend'), subtitle: tr('Top of each list is drawn on top')),
+            if (data.isNotEmpty) ...[
+              SectionLabel(tr('Data layers'), trailing: Tag(tr('Map intelligence'))),
+              Panel(children: [
+                for (final d in data)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(d.below() ? Icons.flip_to_back : Icons.flip_to_front, size: 20),
+                    title: Text(d.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(d.below() ? tr('Below my maps: project and files stay visible') : tr('On top of my maps')),
+                    trailing: IconButton(
+                      icon: Icon(d.below() ? Icons.arrow_upward : Icons.arrow_downward, size: 20),
+                      tooltip: d.below() ? tr('Move on top of my maps') : tr('Move below my maps'),
+                      onPressed: () => setState(() => d.onBelow(!d.below())),
+                    ),
+                    onTap: () => setState(() => d.onBelow(!d.below())),
+                  ),
+              ]),
+            ],
             if (reference.isNotEmpty) ...[
               SectionLabel(tr('Roads & rivers'), trailing: Tag(tr('OpenStreetMap · online'))),
               Panel(children: [
@@ -252,6 +271,15 @@ class RefLayerEntry {
   final bool below;
   final bool Function() visible;
   final void Function(bool) onToggle;
+}
+
+/// A Map intelligence overlay that can be drawn above or below the project and imported files; the
+/// change is applied to the map at once.
+class DataLayerEntry {
+  const DataLayerEntry({required this.title, required this.below, required this.onBelow});
+  final String title;
+  final bool Function() below;
+  final void Function(bool) onBelow;
 }
 
 /// Opacity key of the "whole project" row (its value is only remembered for the slider).

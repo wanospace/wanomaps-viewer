@@ -36,6 +36,12 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.23.0', 'Your maps stay on top, one app for the field', [
+    (NoteKind.improved, 'Data layers such as rainfall, land cover and aquifers are now drawn below your project and imported files, so they no longer hide your maps. Layers & legend has a new Data layers list to move each one on top or below.'),
+    (NoteKind.added, 'Start screen cards for fire hotspots, weather and rain, and land and water: everything you can check in WanoMaps.'),
+    (NoteKind.improved, 'The photo stamp uses the WanoMaps look: a green card with a gold edge, the title in bold, then date, place and coordinates.'),
+    (NoteKind.fixed, 'Discover map titles follow the app language.'),
+  ]),
   Release('0.22.0', 'Discover maps on demand, map scale you can type', [
     (NoteKind.improved, 'Discover maps download when you open them (about 1 MB each), so the app stays small however many maps are added. Downloaded maps can be removed.'),
     (NoteKind.improved, 'Discover maps: the whole area is visible, standard map scales (1:100.000, 1:250.000, 1:1.000.000 …), heights in metres above sea level, house and town symbols, topographic line styles and the names of seas and straits.'),

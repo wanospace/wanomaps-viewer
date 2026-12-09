@@ -2,7 +2,7 @@
 library;
 
 const kAppName = 'WanoMaps';
-const kAppVersion = '0.22.0';
+const kAppVersion = '0.23.0';
 
 /// User-Agent for every request the app makes itself (data providers, Nominatim, Valhalla). The
 /// providers' usage policies ask apps to identify themselves.

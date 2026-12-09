@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app/i18n.dart';
+
 /// Where Discover PDFs are hosted (public Supabase Storage bucket; reading needs no key).
 const kDiscoverBase = '${String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://zbvnywrvxkrvkwdqfubt.supabase.co')}/storage/v1/object/public/discover';
 
@@ -14,11 +16,21 @@ class DiscoverMap {
   final Map<String, dynamic> json;
 
   String get id => '${json['id']}';
-  String get title => '${json['title']}';
+  /// Title as printed on the map (Indonesian); also names the downloaded file, so it never changes with language.
+  String get printedTitle => '${json['title']}';
+  String get title => appLanguage == 'id' ? printedTitle : _englishTitle;
   String get region => '${json['region'] ?? ''}';
-  String get kind => '${json['kind'] ?? 'Map'}';
+  String get kind => '${json['kind'] ?? 'Map'}'; // catalogue value, compared in code
+  String get kindLabel => appLanguage == 'id' ? kind : (const {'Administrasi': 'Administrative', 'Batas desa': 'Village boundaries'}[kind] ?? kind);
   String get paper => '${json['paper'] ?? 'A3'}';
-  String get source => '${json['source'] ?? ''}';
+  String get source => appLanguage == 'id' ? '${json['source'] ?? ''}' : '${json['source'] ?? ''}'.replaceAll('Desember', 'December');
+
+  // shortcut: built from the id prefix (kab-, kota-, kaltim-provinsi) and the region; add an 'title_en' field when other kinds come.
+  String get _englishTitle {
+    final name = region.split(',').first.trim();
+    final area = id == 'kaltim-provinsi' ? 'East Kalimantan Province' : id.startsWith('kota-') ? '$name City' : '$name Regency';
+    return kind == 'Batas desa' ? 'Village boundaries of $area' : 'Administrative map of $area';
+  }
   String get fileName => '${json['file']}';
   String get url => '$kDiscoverBase/$fileName';
   int get size => (json['size'] as num?)?.toInt() ?? 0; // bytes
@@ -36,7 +48,7 @@ class DiscoverMap {
 
   /// Words searched: title, region, kind.
   bool matches(String q) {
-    final t = '$title $region $kind'.toLowerCase();
+    final t = '$printedTitle $_englishTitle $region $kind $kindLabel'.toLowerCase();
     return q.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).every(t.contains);
   }
 }

@@ -18,7 +18,7 @@ import 'geophoto_core.dart';
 export 'geophoto_core.dart';
 
 /// Draws the stamp onto the camera photo and returns the geotagged JPEG.
-/// [lines] are drawn bottom-left on a dark band, sized to the photo.
+/// [lines] are drawn bottom-left on a card in the app's colours, sized to the photo.
 Future<Uint8List> stampPhoto(Uint8List cameraJpeg, GeoStamp stamp, List<String> lines) async {
   final codec = await ui.instantiateImageCodec(cameraJpeg); // applies the camera's EXIF orientation
   final frame = await codec.getNextFrame();
@@ -27,31 +27,43 @@ Future<Uint8List> stampPhoto(Uint8List cameraJpeg, GeoStamp stamp, List<String> 
   final rec = ui.PictureRecorder();
   final c = Canvas(rec);
   c.drawImage(photo, Offset.zero, Paint());
-  final fs = (w < h ? w : h) / 30; // readable on a phone screen and in a report
-  final pad = fs * 0.7;
-  final painters = [
-    for (final (i, line) in lines.indexed)
-      TextPainter(
+  // App look: a forest-green card bottom left with a gold edge, the gold WANOMAPS kicker, the title in
+  // bold, then date, place and coordinates in ivory (app font, figures aligned).
+  final fs = (w < h ? w : h) / 32; // readable on a phone screen and in a report
+  final pad = fs * 0.9, margin = fs * 0.8, bar = fs * 0.28;
+  const ivory = Color(0xFFF3F1E8), gold = Color(0xFFC6A45A), forest = Color(0xFF173D2B);
+  TextPainter line(String text, {double size = 1, FontWeight weight = FontWeight.w500, Color color = ivory, double spacing = 0}) => TextPainter(
         text: TextSpan(
-          text: line,
+          text: text,
           style: TextStyle(
-            color: Colors.white,
-            fontSize: i == 0 && stamp.title.isNotEmpty ? fs * 1.15 : fs,
-            fontWeight: i == 0 && stamp.title.isNotEmpty ? FontWeight.w700 : FontWeight.w500,
-            shadows: const [Shadow(color: Colors.black, blurRadius: 3)],
-          ),
+              color: color,
+              fontSize: fs * size,
+              fontWeight: weight,
+              letterSpacing: fs * spacing,
+              height: 1.25,
+              fontFeatures: const [ui.FontFeature.tabularFigures()]),
         ),
         textDirection: TextDirection.ltr,
         maxLines: 2,
-      )..layout(maxWidth: w - pad * 2),
+      )..layout(maxWidth: w - (margin + pad) * 2 - bar);
+  final painters = [
+    line('WANOMAPS', size: 0.72, weight: FontWeight.w700, color: gold, spacing: 0.16),
+    for (final (i, text) in lines.indexed)
+      i == 0 && stamp.title.isNotEmpty
+          ? line(text, size: 1.18, weight: FontWeight.w700, color: Colors.white)
+          : line(text, color: i <= (stamp.title.isNotEmpty ? 1 : 0) ? Colors.white : ivory.withValues(alpha: 0.88)),
   ];
-  final textH = painters.fold<double>(0, (a, p) => a + p.height) + pad * (painters.length - 1) * 0.25;
-  final bandH = textH + pad * 2;
-  c.drawRect(Rect.fromLTWH(0, h - bandH, w.toDouble(), bandH), Paint()..color = const Color(0x99000000));
-  var y = h - bandH + pad;
+  final gap = fs * 0.22;
+  final textH = painters.fold<double>(0, (a, p) => a + p.height) + gap * (painters.length - 1);
+  final textW = painters.fold<double>(0, (a, p) => p.width > a ? p.width : a);
+  final card = Rect.fromLTWH(margin, h - margin - textH - pad * 2, textW + pad * 2 + bar, textH + pad * 2);
+  final r = Radius.circular(fs * 0.7);
+  c.drawRRect(RRect.fromRectAndRadius(card, r), Paint()..color = forest.withValues(alpha: 0.80));
+  c.drawRRect(RRect.fromRectAndCorners(Rect.fromLTWH(card.left, card.top, bar, card.height), topLeft: r, bottomLeft: r), Paint()..color = gold);
+  var y = card.top + pad;
   for (final p in painters) {
-    p.paint(c, Offset(pad, y));
-    y += p.height + pad * 0.25;
+    p.paint(c, Offset(card.left + bar + pad, y));
+    y += p.height + gap;
   }
   final out = await rec.endRecording().toImage(w, h);
   final data = await out.toByteData(format: ui.ImageByteFormat.rawRgba);

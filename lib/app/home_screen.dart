@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show FontFeature, ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,6 +54,12 @@ class HomeScreen extends ConsumerWidget {
       ref.read(currentTabProvider.notifier).state = kTabMap;
     }
 
+    // the feature cards open Map intelligence, where fire, weather and land data live
+    void openIntel() {
+      ref.read(currentTabProvider.notifier).state = kTabMap;
+      ref.read(intelRequestProvider.notifier).state++;
+    }
+
     final slides = [
       _Slide(
         art: _DiscoverArt([for (final m in maps.where((m) => m.kind != 'Batas desa').take(3)) if (m.thumb != null) m.thumb!]),
@@ -71,12 +77,33 @@ class HomeScreen extends ConsumerWidget {
           onTap: () => showDiscoverMap(context, ref, near),
         ),
       _Slide(
+        art: const _FireArt(),
+        kicker: tr('Fire hotspots'),
+        title: tr('See active fires from NASA satellites around you'),
+        action: tr('View'),
+        onTap: openIntel,
+      ),
+      _Slide(
         icon: Icons.photo_camera_outlined,
         art: _CameraArt(lon: pos?.longitude, lat: pos?.latitude),
         kicker: tr('Camera'),
-        title: tr('Photos stamped with time, coordinates and place'),
+        title: tr('Every photo shows when and where it was taken'),
         action: tr('Take a photo'),
         onTap: () => openTimestampCamera(context, ref),
+      ),
+      _Slide(
+        art: const _WeatherArt(),
+        kicker: tr('Weather & rain'),
+        title: tr('Forecast, rain now and monthly rainfall for any spot'),
+        action: tr('Check'),
+        onTap: openIntel,
+      ),
+      _Slide(
+        art: const _LandArt(),
+        kicker: tr('Land & water'),
+        title: tr('Land cover, surface water and flood hazard in one tap'),
+        action: tr('Explore'),
+        onTap: openIntel,
       ),
       _Slide(
         art: _BasemapArt(lon: lon, lat: lat),
@@ -654,6 +681,58 @@ class _DiscoverArt extends StatelessWidget {
 }
 
 /// Camera card: a viewfinder with the stamp the photo will carry (the real time and GPS fix).
+/// Repeats 0→1 for card art; stands still when the system asks for less motion.
+class _Loop extends StatefulWidget {
+  const _Loop({required this.seconds, required this.builder});
+  final int seconds;
+  final Widget Function(double t) builder;
+
+  @override
+  State<_Loop> createState() => _LoopState();
+}
+
+class _LoopState extends State<_Loop> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: Duration(seconds: widget.seconds));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.of(context).disableAnimations ? _c.stop() : _c.repeat();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(animation: _c, builder: (_, _) => widget.builder(_c.value));
+}
+
+/// Small frosted label at the top left of a card: where the data comes from.
+class _SourceChip extends StatelessWidget {
+  const _SourceChip(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+        left: 18,
+        top: 18,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.28),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: kIvory.withValues(alpha: 0.25)),
+          ),
+          child: Text(text, style: const TextStyle(color: kIvory, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.3)),
+        ),
+      );
+}
+
+/// Camera card: a photo of a landscape with the stamp the camera puts on it (the real date, time and
+/// position), framed by a viewfinder whose focus square breathes.
 class _CameraArt extends StatelessWidget {
   const _CameraArt({this.lon, this.lat});
   final double? lon, lat;
@@ -665,39 +744,86 @@ class _CameraArt extends StatelessWidget {
     final where = lat == null || lon == null
         ? tr('Waiting for GPS')
         : '${lat!.abs().toStringAsFixed(5)}° ${lat! < 0 ? 'S' : 'N'}  ${lon!.abs().toStringAsFixed(5)}° ${lon! < 0 ? 'W' : 'E'}';
-    const mono = TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 12, height: 1.35, shadows: [Shadow(blurRadius: 4)]);
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF22302A), kForest])),
-      child: Stack(fit: StackFit.expand, children: [
-        CustomPaint(painter: _ViewfinderPainter()),
-        Positioned(
-          left: 22,
-          top: 22,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(8)),
-            child: Text('${two(now.day)}/${two(now.month)}/${now.year}  ${two(now.hour)}:${two(now.minute)}\n$where', style: mono),
+    const num = [FontFeature.tabularFigures()];
+    return Stack(fit: StackFit.expand, children: [
+      CustomPaint(painter: _LandscapePainter()),
+      _Loop(seconds: 3, builder: (t) => CustomPaint(painter: _ViewfinderPainter(t))),
+      // the same stamp card the camera puts on the photo
+      Positioned(
+        left: 22,
+        top: 22,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
+          decoration: BoxDecoration(
+            color: kForest.withValues(alpha: 0.80),
+            borderRadius: BorderRadius.circular(8),
+            border: const Border(left: BorderSide(color: kHarvest, width: 3)),
           ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('WANOMAPS', style: TextStyle(color: kHarvest, fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 1.4)),
+            const SizedBox(height: 2),
+            Text('${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}:${two(now.minute)}',
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600, fontFeatures: num)),
+            Text(where, style: TextStyle(color: kIvory.withValues(alpha: 0.88), fontSize: 11, fontFeatures: num)),
+          ]),
         ),
-      ]),
-    );
+      ),
+    ]);
   }
 }
 
-/// Corner brackets, rule-of-thirds lines and a focus square.
+/// A dawn landscape: sky, low sun, three ranges of hills and a few trees.
+class _LandscapePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    canvas.drawRect(Offset.zero & size,
+        Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF6E8FA0), Color(0xFFE9C98A), Color(0xFF527A45)], stops: [0, 0.42, 0.75]).createShader(Offset.zero & size));
+    final sun = Offset(w * 0.68, h * 0.40);
+    canvas.drawCircle(sun, 60, Paint()..shader = RadialGradient(colors: [const Color(0xFFFFF1C9).withValues(alpha: 0.9), const Color(0x00FFF1C9)]).createShader(Rect.fromCircle(center: sun, radius: 60)));
+    canvas.drawCircle(sun, 15, Paint()..color = const Color(0xFFFFF6DC));
+    Path hills(double base, double amp, double phase) {
+      final p = Path()..moveTo(0, h);
+      for (var x = 0.0; x <= w; x += 8) {
+        p.lineTo(x, h * base - amp * math.sin(x / w * math.pi * 2.2 + phase) - amp * 0.4 * math.sin(x / w * math.pi * 5 + phase * 2));
+      }
+      return p
+        ..lineTo(w, h)
+        ..close();
+    }
+
+    canvas.drawPath(hills(0.50, 14, 0.6), Paint()..color = kSage);
+    canvas.drawPath(hills(0.58, 12, 2.1), Paint()..color = kPalm);
+    canvas.drawPath(hills(0.66, 10, 4.0), Paint()..color = const Color(0xFF2F5A3A));
+    final tree = Paint()..color = kForest;
+    for (final (fx, s) in [(0.12, 1.0), (0.19, 0.75), (0.84, 0.9), (0.91, 0.65)]) {
+      final x = w * fx, y = h * 0.64;
+      canvas.drawRect(Rect.fromLTWH(x - 1.5, y - 10 * s, 3, 12 * s), tree);
+      canvas.drawCircle(Offset(x, y - 16 * s), 9 * s, tree);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LandscapePainter old) => false;
+}
+
+/// Corner brackets, rule-of-thirds lines and a focus square that breathes ([t] 0→1).
 class _ViewfinderPainter extends CustomPainter {
+  _ViewfinderPainter(this.t);
+  final double t;
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height * 0.62; // the caption covers the lower part
     final thin = Paint()
-      ..color = kIvory.withValues(alpha: 0.18)
+      ..color = Colors.white.withValues(alpha: 0.22)
       ..strokeWidth = 1;
     for (final f in [1 / 3, 2 / 3]) {
       canvas.drawLine(Offset(w * f, 12), Offset(w * f, h), thin);
       canvas.drawLine(Offset(12, h * f), Offset(w - 12, h * f), thin);
     }
     final bold = Paint()
-      ..color = kIvory.withValues(alpha: 0.85)
+      ..color = Colors.white.withValues(alpha: 0.9)
       ..strokeWidth = 3
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -705,12 +831,134 @@ class _ViewfinderPainter extends CustomPainter {
     for (final (x, y, dx, dy) in [(m, m, 1.0, 1.0), (w - m, m, -1.0, 1.0), (m, h, 1.0, -1.0), (w - m, h, -1.0, -1.0)]) {
       canvas.drawPath(Path()..moveTo(x, y + dy * k)..lineTo(x, y)..lineTo(x + dx * k, y), bold);
     }
-    final c = Offset(w / 2, h / 2);
-    canvas.drawRect(Rect.fromCenter(center: c, width: 54, height: 54), bold..color = kHarvest..strokeWidth = 2);
+    final side = 46 + 8 * math.sin(t * math.pi * 2);
+    final c = Offset(w * 0.66, h * 0.62);
+    canvas.drawRect(Rect.fromCenter(center: c, width: side, height: side), bold..color = kHarvest..strokeWidth = 2);
+    canvas.drawCircle(c, 2.5, Paint()..color = kHarvest);
   }
 
   @override
-  bool shouldRepaint(_ViewfinderPainter old) => false;
+  bool shouldRepaint(_ViewfinderPainter old) => old.t != t;
+}
+
+/// Fire hotspot card: a night map with a flame sending out rings, like a detection on the map.
+class _FireArt extends StatelessWidget {
+  const _FireArt();
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1D1712), Color(0xFF3A1F10), kForest]))),
+        _Loop(seconds: 3, builder: (t) => CustomPaint(painter: _RingsPainter(t))),
+        const Align(alignment: Alignment(0.42, -0.38), child: Icon(Icons.local_fire_department, size: 46, color: Color(0xFFFF8A3D))),
+        _SourceChip(tr('NASA FIRMS satellites')),
+      ]);
+}
+
+class _RingsPainter extends CustomPainter {
+  _RingsPainter(this.t);
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grid = Paint()
+      ..color = kIvory.withValues(alpha: 0.06)
+      ..strokeWidth = 1;
+    for (var x = 0.0; x < size.width; x += 28) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+    }
+    for (var y = 0.0; y < size.height; y += 28) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+    final c = Offset(size.width * 0.71, size.height * 0.31);
+    for (var i = 0; i < 3; i++) {
+      final f = (t + i / 3) % 1;
+      canvas.drawCircle(
+          c,
+          20 + f * 70,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = const Color(0xFFFF8A3D).withValues(alpha: (1 - f) * 0.7));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingsPainter old) => old.t != t;
+}
+
+/// Weather card: sun behind a cloud with rain falling.
+class _WeatherArt extends StatelessWidget {
+  const _WeatherArt();
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF3E6E8E), Color(0xFF29505F), kForest]))),
+        _Loop(seconds: 1, builder: (t) => CustomPaint(painter: _RainPainter(t))),
+        const Align(alignment: Alignment(0.55, -0.62), child: Icon(Icons.wb_sunny_rounded, size: 40, color: Color(0xFFFFD27A))),
+        const Align(alignment: Alignment(0.40, -0.45), child: Icon(Icons.cloud_rounded, size: 64, color: Color(0xFFEFF3F5))),
+        const _SourceChip('Open-Meteo · NASA · CHIRPS'),
+      ]);
+}
+
+class _RainPainter extends CustomPainter {
+  _RainPainter(this.t);
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = const Color(0xFFBFE3F5).withValues(alpha: 0.55)
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    final rnd = math.Random(7);
+    final top = size.height * 0.30, fall = size.height * 0.35;
+    for (var i = 0; i < 26; i++) {
+      final x = size.width * (0.52 + rnd.nextDouble() * 0.30);
+      final y = top + ((rnd.nextDouble() + t) % 1) * fall;
+      canvas.drawLine(Offset(x, y), Offset(x - 3, y + 9), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RainPainter old) => old.t != t;
+}
+
+/// Land card: a mosaic of land cover classes, with a slow light passing over it.
+class _LandArt extends StatelessWidget {
+  const _LandArt();
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        _Loop(seconds: 6, builder: (t) => CustomPaint(painter: _MosaicPainter(t))),
+        const _SourceChip('Sentinel-2 10 m · JRC'),
+      ]);
+}
+
+class _MosaicPainter extends CustomPainter {
+  _MosaicPainter(this.t);
+  final double t;
+  // forest, trees, crops, grass, built-up, bare, water: the usual land cover colours
+  static const _classes = [Color(0xFF397D49), Color(0xFF2E6B3C), Color(0xFFE49635), Color(0xFF88B053), Color(0xFFC4281B), Color(0xFFA59B8F), Color(0xFF419BDF)];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = kForest);
+    const cell = 18.0;
+    final rnd = math.Random(3);
+    for (var y = 0.0; y < size.height; y += cell) {
+      for (var x = 0.0; x < size.width; x += cell) {
+        // a river running across, then mostly forest with patches of other classes
+        final river = (y - (size.height * 0.36 + 18 * math.sin(x / 60))).abs() < cell * 0.7;
+        final r = rnd.nextDouble();
+        final col = river ? _classes[6] : _classes[r < 0.45 ? 0 : r < 0.62 ? 1 : r < 0.78 ? 2 : r < 0.9 ? 3 : r < 0.96 ? 5 : 4];
+        final glow = math.max(0.0, 1 - ((x / size.width) - (t * 1.6 - 0.3)).abs() * 5);
+        canvas.drawRect(Rect.fromLTWH(x + 1, y + 1, cell - 2, cell - 2), Paint()..color = Color.lerp(col, Colors.white, glow * 0.25)!);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MosaicPainter old) => old.t != t;
 }
 
 /// Basemap card: the same place as street, satellite, terrain and topographic map, side by side.

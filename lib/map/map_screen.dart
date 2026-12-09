@@ -1833,6 +1833,15 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       opacityOf: (key) => ref.read(layerOpacityProvider)[key] ?? 1,
       onOpacity: _setOpacity,
       onOverlayOrder: _setOverlayOrder,
+      data: [
+        for (final (id, _, _) in rasterOverlays.reversed) // top first, as drawn
+          if (ref.read(intelProvider).active.contains(id))
+            DataLayerEntry(
+              title: tr(allDatasets.firstWhere((d) => d.id == id).name),
+              below: () => rasterBelowMaps(ref.read(intelProvider).options, id),
+              onBelow: (v) => ref.read(intelProvider.notifier).setOption(id, belowMapsKey(id), v ? 'on' : 'off'),
+            ),
+      ],
       reference: [
         for (final (id, name, tileLayer, _) in kRefLayers)
           if (built.mapLayerIds.containsKey(refKey(id)))

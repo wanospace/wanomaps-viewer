@@ -101,8 +101,9 @@ final rasterOverlays = <(String id, int maxZoom, String attribution)>[
 /// Option key: the data layer is drawn below the user's own maps (project layers, imported files).
 String belowMapsKey(String id) => '$id.below';
 
-/// Whether data layer [id] is drawn below the user's own maps.
-bool rasterBelowMaps(Map<String, String> options, String id) => options[belowMapsKey(id)] == 'on';
+/// Whether data layer [id] is drawn below the user's own maps: yes unless moved on top, so a full-cover
+/// raster (rainfall, land cover) never hides the project and imported files.
+bool rasterBelowMaps(Map<String, String> options, String id) => options[belowMapsKey(id)] != 'off';
 
 /// Lowest zoom at which a raster overlay is requested (some services draw nothing below it).
 int rasterMinZoom(String id) => govLayer(id)?.minZoom ?? 0;
