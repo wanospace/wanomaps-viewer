@@ -4,6 +4,8 @@
     <!-- GPS: current location, follow mode and track recording -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- only asked when the user chooses "Allow all the time" for weather alerts -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Track recording keeps running with the screen locked through a location foreground service
          (visible notification). No background-location permission is needed for that. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

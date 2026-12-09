@@ -36,6 +36,9 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.24.1', 'Alerts that follow you, if you allow it', [
+    (NoteKind.added, 'You choose where weather alerts are for: wherever you are (location allowed all the time) or where you last opened WanoMaps.'),
+  ]),
   Release('0.24.0', 'Weather tab, air quality and weather alerts', [
     (NoteKind.added, 'Weather map in the Weather tab: radar (last hour, animated), satellite clouds, wind with arrows that show where it blows, temperature, rain in the next 24 hours, thunderstorm potential and waves. Each with a colour legend; tap the map for the value.'),
     (NoteKind.improved, 'Marker symbols fold away: the category default is used unless you pick another, and symbol groups open only when needed.'),
