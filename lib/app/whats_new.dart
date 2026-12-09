@@ -36,6 +36,9 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.26.1', 'Quick guide as a tutorial', [
+    (NoteKind.improved, 'Quick guide is now a step-by-step tutorial with a moving illustration for each step.'),
+  ]),
   Release('0.26.0', 'Voice guidance and automatic rerouting', [
     (NoteKind.added, 'Settings: Help (quick guide, introduction, online help) and Legal (license agreement, third-party attributions).'),
     (NoteKind.added, 'Voice guidance: distance left (500 m … 100 m), the next turn left or right, and the arrival are spoken with the voice of the phone, also with the screen locked. Mute it in the route panel.'),

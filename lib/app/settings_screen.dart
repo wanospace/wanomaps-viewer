@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'app_info.dart';
 import 'brand.dart';
 import 'help_legal.dart';
+import 'quick_guide.dart';
 import 'whats_new.dart';
 
 import '../account/account.dart';

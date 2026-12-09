@@ -93,13 +93,6 @@ List<Widget> _sections(BuildContext context, List<(String, String)> items, {bool
   ];
 }
 
-class QuickGuidePage extends StatelessWidget {
-  const QuickGuidePage({super.key});
-
-  @override
-  Widget build(BuildContext context) => _Page(title: 'Quick guide', children: _sections(context, kQuickGuide, numbered: true));
-}
-
 class IntroductionPage extends StatelessWidget {
   const IntroductionPage({super.key});
 
