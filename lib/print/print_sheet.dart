@@ -97,7 +97,7 @@ class _PrintOptionsSheetState extends State<_PrintOptionsSheet> {
             )),
           ]),
           const SizedBox(height: 10),
-          Text(tr('The map turns north-up for printing. It needs a connection for online basemaps and layers.'),
+          Text(tr('The map turns north-up for printing. Works without internet: online basemaps and layers are then left out, your data, PDF maps and offline basemaps still print.'),
               style: t.bodySmall?.copyWith(color: muted)),
           const SizedBox(height: 14),
           SizedBox(

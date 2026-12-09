@@ -263,4 +263,24 @@ void main() {
       expect([for (final l in s['layers'] as List) (l as Map)['id']], ['background', 'u-fire-heat']);
     });
   });
+
+  test('offline print keeps local sources and drops web tiles with their layers', () {
+    final style = <String, Object?>{
+      'sources': {
+        'osm': {'type': 'raster', 'tiles': ['https://tile.openstreetmap.org/{z}/{x}/{y}.png']},
+        'pdf': {'type': 'image', 'url': 'file:///maps/a.png'},
+        'mine': {'type': 'geojson', 'data': {}},
+      },
+      'layers': [
+        {'id': 'bg', 'type': 'background'},
+        {'id': 'osm', 'source': 'osm'},
+        {'id': 'pdf', 'source': 'pdf'},
+        {'id': 'mine', 'source': 'mine'},
+      ],
+    };
+    expect(onlineHosts(style), {'tile.openstreetmap.org'});
+    final off = withoutOnlineSources(style);
+    expect((off['sources'] as Map).keys, ['pdf', 'mine']);
+    expect([for (final l in off['layers'] as List) (l as Map)['id']], ['bg', 'pdf', 'mine']);
+  });
 }

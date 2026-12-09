@@ -36,6 +36,9 @@ const kFeatures = [
 ];
 
 const kReleases = [
+  Release('0.24.2', 'Print maps without internet', [
+    (NoteKind.fixed, 'Print map (PDF) works without internet: online basemaps and layers are left out, your data, PDF maps and offline basemaps are printed. Before, it waited and then failed.'),
+  ]),
   Release('0.24.1', 'Alerts that follow you, if you allow it', [
     (NoteKind.added, 'You choose where weather alerts are for: wherever you are (location allowed all the time) or where you last opened WanoMaps.'),
   ]),

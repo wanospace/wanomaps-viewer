@@ -505,7 +505,7 @@ const kIndonesian = <String, String>{
   'Create PDF': 'Buat PDF',
   'Print map (PDF)': 'Cetak peta (PDF)',
   'Centred on what you see, at the scale shown under the scale bar (tap it to change), with grid, scale, north arrow, legend and date of issue. Coordinates are embedded (GeoPDF), so GIS and map apps can place it.': 'Berpusat pada yang Anda lihat, pada skala di bawah skala batang (ketuk untuk mengubah), lengkap dengan grid, skala, arah utara, legenda dan tanggal terbit. Koordinat ikut disimpan (GeoPDF), jadi aplikasi GIS dan peta bisa menempatkannya.',
-  'The map turns north-up for printing. It needs a connection for online basemaps and layers.': 'Peta diputar menghadap utara untuk dicetak. Peta dasar dan layer online butuh koneksi internet.',
+  'The map turns north-up for printing. Works without internet: online basemaps and layers are then left out, your data, PDF maps and offline basemaps still print.': 'Peta diputar menghadap utara untuk dicetak. Bisa tanpa internet: peta dasar dan layer online dilewati, data Anda, peta PDF dan peta dasar offline tetap tercetak.',
   'Drawing the map…': 'Menggambar peta…',
   'Making the PDF…': 'Membuat PDF…',
   'The map could not be printed: {reason}': 'Peta tidak bisa dicetak: {reason}',

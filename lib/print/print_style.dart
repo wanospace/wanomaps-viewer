@@ -111,3 +111,27 @@ Map<String, Object?> printStyle(
   style['layers'] = layers;
   return style;
 }
+
+String? _webUrl(Object? s) {
+  if (s is! Map) return null;
+  final urls = [...?(s['tiles'] as List?)?.map((e) => '$e'), if (s['url'] != null) '${s['url']}'];
+  return urls.where((u) => u.startsWith('http://') || u.startsWith('https://')).firstOrNull;
+}
+
+/// Hosts the style loads map pictures from over the internet.
+Set<String> onlineHosts(Map<String, Object?> style) => {
+      for (final s in (style['sources'] as Map).values)
+        if (_webUrl(s) case final u?) Uri.parse(u.replaceAll(RegExp(r'[{}]'), '')).host,
+    };
+
+/// The style without internet sources and their layers, so a print without a connection does not wait for
+/// tiles that never come. Project data, opened PDF maps, offline basemaps and pictures already made stay.
+Map<String, Object?> withoutOnlineSources(Map<String, Object?> style) {
+  final sources = (style['sources'] as Map).cast<String, Object?>();
+  final gone = {for (final e in sources.entries) if (_webUrl(e.value) != null) e.key};
+  return {
+    ...style,
+    'sources': {for (final e in sources.entries) if (!gone.contains(e.key)) e.key: e.value},
+    'layers': [for (final l in style['layers'] as List) if (!gone.contains((l as Map)['source'])) l],
+  };
+}

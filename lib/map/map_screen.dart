@@ -2139,8 +2139,15 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     Uint8List? png;
     Object? error;
     var swapped = false;
+    var leftOut = false;
     try {
-      final doc = await _printStyleDoc();
+      var doc = await _printStyleDoc();
+      // without a connection the snapshot would wait for web tiles until it times out: print what is on the phone
+      final hosts = onlineHosts(doc);
+      if (hosts.isNotEmpty && !await hostReachable(hosts.first)) {
+        doc = withoutOnlineSources(doc);
+        leftOut = true;
+      }
       final swap = _styleSwap = Completer<void>();
       _ready = false;
       swapped = true;
@@ -2172,7 +2179,8 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
       try {
         final jpg = await _jpegInIsolate(png, logoStrip / (plan.height + 2 * logoStrip));
         final settings = ref.read(settingsProvider);
-        final basemap = basemaps.where((x) => x.id == _activeId(settings.basemap)).firstOrNull;
+        // a web basemap left out offline is not named in the legend or the credits
+        final basemap = leftOut ? null : basemaps.where((x) => x.id == _activeId(settings.basemap)).firstOrNull;
         final shown = ref.read(annotationsVisibleProvider) ? ref.read(annotationsProvider) : const <Annotation>[];
         final tracks = ref.read(tracksProvider).value ?? const <Track>[];
         final visibleTracks = ref.read(visibleTracksProvider);
@@ -2215,7 +2223,13 @@ class _MapViewState extends ConsumerState<_MapView> with SingleTickerProviderSta
     final name = printFileName(opts.title, DateTime.now());
     try {
       final saved = await FilePicker.saveFile(fileName: name, bytes: pdf, mimeType: 'application/pdf', dialogTitle: name);
-      if (saved != null) messenger.showSnackBar(SnackBar(content: Text(trf('Saved {name}', {'name': name}))));
+      if (saved != null) {
+        messenger.showSnackBar(SnackBar(
+          duration: Duration(seconds: leftOut ? 8 : 4),
+          content: Text(trf('Saved {name}', {'name': name}) +
+              (leftOut ? tr(' · no internet: online basemaps and layers were left out, your data and offline maps are printed') : '')),
+        ));
+      }
     } on Object catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(trf('The map could not be printed: {reason}', {'reason': '$e'}))));
     }
